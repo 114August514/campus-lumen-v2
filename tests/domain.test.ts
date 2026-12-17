@@ -61,25 +61,24 @@ test("unconfirmed inference cannot silently become a hard constraint", () => {
   }).success).toBe(false);
 });
 
-test("a refuted proposition is not the same as a requirement being violated", () => {
-  const source = SourceVersion.parse({
-    id: "v", sourceId: "s", scope: { kind: "public" }, origin: "synthetic",
-    acquiredAt: "2026-01-01T00:00:00Z", publishedAt: null, content: "Only graduate students may apply.",
-  });
+test("claim epistemic status and requirement assessment are distinct concepts", () => {
   const quote = "Only graduate students may apply.";
   const evidence = Evidence.parse({ sourceVersionId: "v", start: 0, end: quote.length, quote });
-  const supportedSourceClaim = Claim.safeParse({
+  const sourceClaim = Claim.parse({
     id: "c", subjectId: "o", statement: quote, epistemic: "supported",
     modality: "required", temporal: "current", evidence: [evidence],
   });
-  const refutedDifferentProposition = Claim.safeParse({
-    id: "c2", subjectId: "o", statement: "Undergraduates may apply.", epistemic: "refuted",
-    modality: "possible", temporal: "current", evidence: [evidence],
+  const userRequirement = Requirement.parse({
+    id: "r", description: "undergraduates may apply", importance: "hard", origin: "user",
   });
-  expect(supportedSourceClaim.success).toBe(true);
-  expect(refutedDifferentProposition.success).toBe(true);
-  // A later assessment policy must reason over the proposition and user requirement explicitly.
-  // Schema validation alone does not turn either claim into an eligibility decision.
+  const proposedAssessment = Assessment.parse({
+    requirementId: userRequirement.id, status: "violated",
+    reason: "source says graduate students only", claimIds: [sourceClaim.id],
+  });
+  expect(sourceClaim.epistemic).toBe("supported");
+  expect(proposedAssessment.status).toBe("violated");
+  // The schema keeps source propositions separate from user-relative assessments.
+  // It does not verify semantic entailment or authorize an automatic exclusion.
 });
 
 test("unsupported factual claims and assessments are rejected", () => {

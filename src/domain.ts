@@ -64,7 +64,7 @@ export type Claim = z.infer<typeof Claim>;
 export type Requirement = z.infer<typeof Requirement>;
 export type Assessment = z.infer<typeof Assessment>;
 
-/** Verifies only that the quoted span exactly exists in this immutable source version.
+/** Verifies only that the quoted span exactly exists in the given source version.
  * It does NOT establish source authority, freshness, claim entailment, or assessment correctness.
  */
 export function verifiesEvidence(e: Evidence, version: SourceVersion): boolean {
