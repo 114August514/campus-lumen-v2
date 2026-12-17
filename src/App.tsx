@@ -52,12 +52,12 @@ import { WorkspaceControls } from "./WorkspaceControls";
 import { ComparisonPanel, ComparisonDialog, useComparison, type ComparisonWorkspace } from "./ComparisonWorkspace";
 import { RequirementPanel, useRequirementWorkspace, type RequirementWorkspace } from "./RequirementWorkspace";
 import { LocalSources, SourceAnalysisDialog, type SelectedSource } from "./SourceAnalysis";
-import type { SearchProviderResponse, SearchProviderResult } from "./search/types";
+import type { SearchDiscoveryResponse, DiscoverySearchResult } from "./server/search-discovery";
 import type { SourceAnalysisBatchResponse } from "./server/source-analysis-batch";
 
 type ContextTab = "sources" | "requirements" | "comparison" | "artifacts";
 type SearchState = "idle" | "loading" | "success" | "error";
-type SearchMeta = Pick<SearchProviderResponse, "provider" | "searchTimeMs" | "warnings" | "notices">;
+type SearchMeta = Pick<SearchDiscoveryResponse, "provider" | "searchTimeMs" | "warnings" | "notices" | "strategy" | "queries" | "costUsd">;
 const batchStatusLabels: Record<SourceAnalysisBatchResponse["results"][number]["status"], string> = {
   done:"已获取全文并完成提取",
   "not-returned":"服务未返回正文",
@@ -218,11 +218,17 @@ function Sidebar({
   );
 }
 
-function isSearchProviderResponse(value: unknown): value is SearchProviderResponse {
+function isSearchDiscoveryResponse(value: unknown): value is SearchDiscoveryResponse {
   if (!value || typeof value !== "object") return false;
   const response = value as Record<string, unknown>;
-  if (typeof response.provider !== "string" || typeof response.requestId !== "string" ||
-      !(typeof response.searchTimeMs === "number" || response.searchTimeMs === null) ||
+  if (typeof response.provider !== "string" || !Array.isArray(response.requestIds) ||
+      !response.requestIds.every(item => typeof item === "string") ||
+      !["model-expanded","direct","direct-fallback"].includes(String(response.strategy)) ||
+      !(typeof response.searchTimeMs === "number") ||
+      !(typeof response.costUsd === "number" || response.costUsd === null) ||
+      !Array.isArray(response.queries) || !response.queries.every(item => Boolean(item && typeof item === "object" &&
+        typeof (item as Record<string,unknown>).query === "string" && typeof (item as Record<string,unknown>).purpose === "string")) ||
+      !Array.isArray(response.resolvedSearchTypes) || !response.resolvedSearchTypes.every(item => typeof item === "string") ||
       !Array.isArray(response.warnings) || !response.warnings.every((item) => typeof item === "string") ||
       !Array.isArray(response.notices) || !response.notices.every((item) => typeof item === "string") ||
       !Array.isArray(response.results)) return false;
@@ -237,7 +243,9 @@ function isSearchProviderResponse(value: unknown): value is SearchProviderRespon
       (typeof result.author === "string" || result.author === null) &&
       (typeof result.providerScore === "number" || result.providerScore === null) &&
       Array.isArray(result.highlights) &&
-      result.highlights.every((highlight) => typeof highlight === "string");
+      result.highlights.every((highlight) => typeof highlight === "string") &&
+      Array.isArray(result.matchedQueries) && result.matchedQueries.every(query => typeof query === "string") &&
+      Array.isArray(result.providerRanks) && result.providerRanks.every(rank => typeof rank === "number");
   });
 }
 
@@ -275,7 +283,7 @@ function SourcePanel({
   tab: ContextTab;
   onTabChange: (value: ContextTab) => void;
   searchState: SearchState;
-  searchResults: SearchProviderResult[];
+  searchResults: DiscoverySearchResult[];
   searchError: string;
   searchMeta: SearchMeta | null;
   requirements: RequirementWorkspace;
@@ -348,8 +356,15 @@ function SourcePanel({
           {searchState === "success" && searchResults.length > 0 && (
             <Box>
               <Typography className="search-meta">
-                {searchMeta?.provider ?? "Search"} · {searchMeta?.searchTimeMs ?? "—"} ms · 摘要尚未核验
+                {searchMeta?.provider ?? "Search"} · 总耗时 {searchMeta?.searchTimeMs ?? "—"} ms ·
+                {searchMeta?.strategy === "model-expanded" ? "多角度查询" : searchMeta?.strategy === "direct-fallback" ? "原始查询回退" : "原始查询"}
               </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{display:"block",mb:.5}}>
+                外部检索费用 {searchMeta?.costUsd === null || searchMeta?.costUsd === undefined ? "未知" : "约 $" + searchMeta.costUsd.toFixed(3)}（不含模型规划） · 搜索摘要尚未核验
+              </Typography>
+              {searchMeta?.queries.map((query,index)=><Typography key={index} variant="caption" color="text.secondary" sx={{display:"block",mb:.35}}>
+                检索角度 {index+1}：{query.query} · {query.purpose}
+              </Typography>)}
               {searchMeta?.notices.map((notice, index) => (
                 <Alert key={"notice-" + index} severity="info" variant="outlined" className="search-error">{notice}</Alert>
               ))}
@@ -385,7 +400,9 @@ function SourcePanel({
                       )) : (
                         <Typography className="search-result-snippet">该结果没有返回摘要。</Typography>
                       )}
-                      <Typography className="search-result-footnote">搜索摘要 · 尚未获取并核验原文</Typography>
+                      <Typography className="search-result-footnote">
+                        搜索摘要 · 尚未获取并核验原文 · {result.matchedQueries.length} 条查询命中
+                      </Typography>
                       {href?.startsWith("https://") && <Stack direction="row" sx={{alignItems:"center",justifyContent:"space-between",flexWrap:"wrap"}}>
                         <FormControlLabel
                           control={<Checkbox size="small" checked={selectedSearchIds.includes(result.providerResultId)}
@@ -559,7 +576,7 @@ export default function App() {
   const [sourcesVisible, setSourcesVisible] = useState(true);
   const [contextTab, setContextTab] = useState<ContextTab>("sources");
   const [searchState, setSearchState] = useState<SearchState>("idle");
-  const [searchResults, setSearchResults] = useState<SearchProviderResult[]>([]);
+  const [searchResults, setSearchResults] = useState<DiscoverySearchResult[]>([]);
   const [searchError, setSearchError] = useState("");
   const [searchMeta, setSearchMeta] = useState<SearchMeta | null>(null);
   const [selectedSearchIds, setSelectedSearchIds] = useState<string[]>([]);
@@ -699,12 +716,12 @@ export default function App() {
     if (isMobile) setMobileSourcesOpen(true);
 
     try {
-      const response = await fetch("/api/search", {
+      const response = await fetch("/api/search/discover", {
         method: "POST", signal: controller.signal,
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           query,
-          objective: "Find relevant public primary-source pages. Prefer official universities, laboratories, employers and organizers. Return source pages and supporting snippets, not a synthesized answer.",
+          confirmedRequirements: requirements.confirmed,
           limit: 8,
         }),
       });
@@ -717,7 +734,7 @@ export default function App() {
             : "搜索请求未完成。";
         throw new Error(message);
       }
-      if (!isSearchProviderResponse(payload)) {
+      if (!isSearchDiscoveryResponse(payload)) {
         throw new Error("搜索服务返回了无法识别的结果格式。");
       }
       if (controller.signal.aborted) return;
@@ -728,6 +745,9 @@ export default function App() {
         searchTimeMs: result.searchTimeMs,
         warnings: result.warnings,
         notices: result.notices,
+        strategy: result.strategy,
+        queries: result.queries,
+        costUsd: result.costUsd,
       });
       setSearchState("success");
       setMessages((current) => current.map((message) => message.id === assistantId
@@ -922,7 +942,7 @@ export default function App() {
                           className="composer-action-chip"
                         />
                       </Tooltip>
-                      <Tooltip title="检索语句会发送给外部搜索服务；请勿包含个人敏感信息。">
+                      <Tooltip title="若启用查询规划，当前描述和已确认的硬性条件、偏好会发送给配置的模型；检索查询会发送给外部搜索服务。请勿包含个人敏感信息。">
                         <span>
                           <Button
                             size="small"
@@ -956,7 +976,7 @@ export default function App() {
                   <Button variant="contained" disabled={!composer.trim() || composer.trim().length > 8000 || requirements.loading || comparison.loading} onClick={startInformationTask}>启动信息任务</Button>
                   <Typography variant="caption" color="text.secondary">将目标发送给模型，同时加载本地公开资料；不自动搜索外部网站。</Typography>
                 </Stack>
-                <Typography className="search-privacy-note">公开来源搜索会将检索语句发送给外部搜索服务，请勿包含个人敏感信息。</Typography>
+                <Typography className="search-privacy-note">搜索会将当前描述与已确认的硬性条件、偏好用于生成检索查询；查询可能发送给配置的模型和外部搜索服务，请勿包含个人敏感信息。</Typography>
 
                 <Stack direction="row" className="suggestion-heading" sx={{ alignItems: "center", justifyContent: "space-between" }}>
                   <Typography className="suggestion-title">可以从这些方向开始</Typography>
@@ -1038,7 +1058,7 @@ export default function App() {
                   />
                   <Stack direction="row" sx={{ mt: 1, alignItems: "center", justifyContent: "space-between" }}>
                     <Button size="small" onClick={openRequirements}>帮我明确需求</Button>
-                    <Tooltip title="检索语句会发送给外部搜索服务；请勿包含个人敏感信息。">
+                    <Tooltip title="若启用查询规划，当前描述和已确认的硬性条件、偏好会发送给配置的模型；检索查询会发送给外部搜索服务。请勿包含个人敏感信息。">
                       <span>
                         <Button size="small" startIcon={<SearchRounded />} disabled={!composer.trim() || searchState === "loading"} onClick={searchPublicSources}>
                           搜索公开来源

@@ -4,7 +4,9 @@ import { exaContentProviderFromEnv } from "../search/exa-content-provider";
 import { configuredModel } from "../ai/provider";
 import { assessCandidate, type CandidateAnalyzer } from "../ai/comparison";
 import { proposeIntent } from "../ai/requirements";
+import { planSearchQueries } from "../ai/search-planning";
 import type { IntentProposal } from "../requirements";
+import type { SearchPlanner } from "./search-discovery";
 import { extractClaimProposals } from "../ai/extraction";
 import { FileSourceStore } from "./source-store";
 import type { SourceAnalyzer } from "./source-analysis";
@@ -20,10 +22,13 @@ const sourceStore = new FileSourceStore();
 let candidateAnalyzer: CandidateAnalyzer | undefined;
 let sourceAnalyzer: SourceAnalyzer | undefined;
 let intentAnalyzer: ((text: string, signal?: AbortSignal) => Promise<IntentProposal>) | undefined;
+let searchPlanner: SearchPlanner | undefined;
 try {
   const { model } = configuredModel();
   candidateAnalyzer = (source, requirements, signal) => assessCandidate(model, source, requirements, signal);
   intentAnalyzer = (text, signal) => proposeIntent(model, text, signal);
+  if (process.env.CAMPUS_LUMEN_SEARCH_PLANNER === "1")
+    searchPlanner = (input, signal) => planSearchQueries(model, input, signal);
   sourceAnalyzer = (source, subjectId, signal) =>
     extractClaimProposals({ model, source, subjectId, ...(signal ? { signal } : {}) });
 } catch {
@@ -32,6 +37,7 @@ try {
 
 const app = createApp({
   ...(searchProvider ? { searchProvider } : {}),
+  ...(searchPlanner ? { searchPlanner } : {}),
   ...(contentProvider ? { contentProvider } : {}),
   sourceStore,
   comparisonSources: sourceStore,
@@ -53,5 +59,6 @@ Bun.serve({
 
 console.info("Campus Lumen API listening on " + hostname + ":" + port);
 console.info("Search provider: " + (searchProvider?.name ?? "not configured"));
+console.info("Search planner: " + (searchPlanner ? "enabled" : "direct-query fallback (opt in with CAMPUS_LUMEN_SEARCH_PLANNER=1)"));
 console.info("Content provider: " + (contentProvider?.name ?? "not configured"));
 console.info("Model provider: " + (sourceAnalyzer ? "configured" : "not configured"));

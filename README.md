@@ -121,3 +121,24 @@ publication dates remain unverified. The batch endpoint is a local-development
 boundary, not an authenticated multi-user service. No Exa key is configured on
 the development machine, so live provider behavior remains unverified; tests use
 deterministic provider and model fixtures.
+
+## Semantic multi-query discovery (Phase 1)
+
+The explicit 搜索公开来源 action calls the provider-neutral discovery endpoint.
+When a model endpoint is configured and CAMPUS_LUMEN_SEARCH_PLANNER=1, the planner may add up to two complementary
+natural-language queries; the user's original wording is always searched too.
+Only confirmed hard conditions and soft preferences are sent to the planner.
+Unresolved conditions are excluded and never silently become search filters.
+If planning is unavailable or fails, search falls back to the original query.
+Provider calls are limited to two concurrent requests; duplicate URLs are
+merged while preserving the queries and provider ranks that surfaced them.
+No synthetic cross-query relevance score is produced.
+
+The UI shows the actual queries, purposes, query-match count and external search
+cost (excluding model-planning cost). Search remains an explicit user action.
+The local VLab tunnel exposes the current Qoder model list, but chat completions
+return HTTP 401 with the placeholder credential; the project has no .env or
+authorized model token configured. Planner and provider behavior therefore have
+fixture coverage only. Search-quality and
+cost benefits must be measured on representative Chinese USTC tasks before
+depending on model expansion.

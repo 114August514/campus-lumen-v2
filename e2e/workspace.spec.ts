@@ -69,14 +69,19 @@ test("workspace context switches between sources, requirements and artifacts", a
 });
 
 test("search results are displayed as unverified discovery snippets", async ({ page }) => {
-  await page.route("**/api/search", (route) => route.fulfill({
+  await page.route("**/api/search/discover", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
     body: JSON.stringify({
       provider: "exa",
-      requestId: "e2e-request",
+      requestIds: ["e2e-request"],
+      strategy: "model-expanded",
+      queries: [
+        {query:"2027 USTC undergraduate summer research",purpose:"用户原始描述"},
+        {query:"USTC official undergraduate research program laboratory",purpose:"补充官方实验室来源"},
+      ],
       searchTimeMs: 48,
-      resolvedSearchType: "neural",
+      resolvedSearchTypes: ["neural"],
       costUsd: 0.007,
       warnings: [],
       notices: [],
@@ -89,6 +94,7 @@ test("search results are displayed as unverified discovery snippets", async ({ p
         author: "USTC",
         providerScore: 0.87,
         highlights: ["Undergraduate students may apply for the summer research program."],
+        matchedQueries: ["2027 USTC undergraduate summer research","USTC official undergraduate research program laboratory"], providerRanks: [1,2],
       }],
     }),
   }));
@@ -96,12 +102,15 @@ test("search results are displayed as unverified discovery snippets", async ({ p
   await page.getByPlaceholder(/例如：我想找/).fill("2027 USTC undergraduate summer research");
   await page.getByRole("button", { name: "搜索公开来源" }).click();
   await expect(page.getByText(/搜索完成，找到 1 条候选来源/)).toBeVisible();
+  await page.screenshot({path:"data/captures/ui-screenshots/multi-query-search.png"});
   await expect(page.getByRole("link", { name: "USTC official research notice" })).toBeVisible();
-  await expect(page.getByText("搜索摘要 · 尚未获取并核验原文")).toBeVisible();
+  await expect(page.getByText(/搜索摘要 · 尚未获取并核验原文/)).toBeVisible();
+  await expect(page.getByText(/检索角度 2：USTC official undergraduate research program laboratory/)).toBeVisible();
+  await expect(page.getByText(/2 条查询命中/)).toBeVisible();
 });
 
 test("search provider configuration failure is visible and does not invent results", async ({ page }) => {
-  await page.route("**/api/search", (route) => route.fulfill({
+  await page.route("**/api/search/discover", (route) => route.fulfill({
     status: 503,
     contentType: "application/json",
     body: JSON.stringify({ error: "Search provider is not configured" }),
@@ -368,9 +377,10 @@ test("selected search results are batch-acquired into immutable snapshots with p
   const urls=["https://env.ustc.edu.cn/research/notice","https://example.org/program"];
   const quote="Undergraduate students may apply.";
   const versions=urls.map((url,i)=>({versionId:(i===0?"c":"d").repeat(64),title:i===0?"USTC research notice":"Program details",url,kind:"public-discovery",acquiredAt:"2026-12-17T00:00:00Z",characters:120}));
-  await page.route("**/api/search",route=>route.fulfill({json:{
-    provider:"exa",requestId:"batch-search",searchTimeMs:45,resolvedSearchType:"neural",costUsd:.01,warnings:[],notices:[],
-    results:urls.map((url,i)=>({rank:i+1,providerResultId:"result-"+i,url,title:versions[i]!.title,publishedAt:null,author:null,providerScore:null,highlights:[quote]})),
+  await page.route("**/api/search/discover",route=>route.fulfill({json:{
+    provider:"exa",requestIds:["batch-search"],strategy:"direct",
+    queries:[{query:"本科生科研项目",purpose:"用户原始描述"}],searchTimeMs:45,resolvedSearchTypes:["neural"],costUsd:.01,warnings:[],notices:[],
+    results:urls.map((url,i)=>({rank:i+1,providerResultId:"result-"+i,url,title:versions[i]!.title,publishedAt:null,author:null,providerScore:null,highlights:[quote],matchedQueries:["本科生科研项目"],providerRanks:[i+1]})),
   }}));
   let calls=0;
   await page.route("**/api/sources/analyze-batch",async route=>{

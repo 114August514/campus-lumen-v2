@@ -66,3 +66,24 @@ bun run experiment:exa-content
 ```
 
 The provider-extracted text is not raw HTML, an immutable source archive, or verified Evidence. `createSourceVersionFromText` creates a deterministic SourceVersion and records `captureMethod: provider-extracted`; direct HTTP pilot captures are labeled separately. The selected-source integration is now available at POST /api/sources/analyze-batch: one to five user-selected URLs are retrieved in a single Contents API call, stored as immutable SourceVersion records, then passed through the existing model claim-proposal extractor with exact quote spans. Model extraction runs with a concurrency limit of two. Per-source failures remain visible, and a saved snapshot survives an extraction failure. No API key is currently configured, so the adapter and end-to-end path have only deterministic mock/protocol validation.
+
+## Semantic query planning (Phase 1)
+
+The explicit search action now calls /api/search/discover. If a model is
+configured and CAMPUS_LUMEN_SEARCH_PLANNER=1, it proposes up to two complementary natural-language queries and
+the service always searches the original wording too. Only confirmed hard/soft
+conditions are provided to the planner; unresolved conditions are excluded.
+The original query is the safe fallback when the planner is unavailable or
+fails. Search calls run with a concurrency cap of two; duplicate URLs are
+merged while retaining per-query provider ranks and query matches. No synthetic
+relevance/confidence score is calculated.
+
+The UI displays the actual queries and their purposes after execution. External
+provider cost is shown separately and excludes model-planning cost. This
+expansion strategy is not yet benchmarked: the project has no authorized LLM token or Exa key configured (the local VLab
+model-list endpoint responds, but chat completions return HTTP 401 with a
+placeholder credential). Before relying on it, compare direct search against
+planned search on a small held-out set of Chinese USTC research, internship,
+competition, open-source, course and housing tasks; manually adjudicate
+primary-source relevance and duplicates. If expansion does not improve recall
+or diversity enough to justify additional cost/latency, keep direct search.

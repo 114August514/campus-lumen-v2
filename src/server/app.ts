@@ -7,6 +7,7 @@ import type { IntentProposal as IntentProposalValue } from "../requirements";
 import { verifiesCapture } from "../acquisition";
 import { SearchRequestSchema, type SearchProvider } from "../search/types";
 import type { ContentProvider } from "../search/content-types";
+import { discoverPublicSources, SearchDiscoveryRequestSchema, type SearchPlanner } from "./search-discovery";
 import { analyzeSelectedSources, SourceAnalysisBatchRequestSchema } from "./source-analysis-batch";
 import type { FileSourceStore, SourceStore } from "./source-store";
 import {
@@ -21,6 +22,7 @@ import {
 
 export type AppDependencies = {
   searchProvider?: SearchProvider;
+  searchPlanner?: SearchPlanner;
   contentProvider?: ContentProvider;
   sourceStore?: SourceStore;
   comparisonSources?: Pick<FileSourceStore, "list" | "get">;
@@ -36,6 +38,7 @@ export function createApp(dependencies: AppDependencies = {}) {
   app.get("/api/health", (context) => context.json({
     status: "ok" as const,
     searchProvider: dependencies.searchProvider?.name ?? null,
+    searchPlannerConfigured: Boolean(dependencies.searchPlanner),
     contentProvider: dependencies.contentProvider?.name ?? null,
     modelConfigured: Boolean(dependencies.sourceAnalyzer),
     sourceStoreConfigured: Boolean(dependencies.sourceStore),
@@ -77,6 +80,23 @@ export function createApp(dependencies: AppDependencies = {}) {
         throw new Error("Unconfirmed requirement invariant");
       return context.json(proposal);
     } catch { return context.json({ error: "Intent proposal failed" }, 502); }
+  });
+
+  app.post("/api/search/discover", async context => {
+    const body: unknown = await context.req.json().catch(() => null);
+    const parsed = SearchDiscoveryRequestSchema.safeParse(body);
+    if (!parsed.success) return context.json({error:"Invalid discovery search request"},400);
+    if (!dependencies.searchProvider) return context.json({error:"Search provider is not configured"},503);
+    try {
+      const result = await discoverPublicSources({
+        request:parsed.data,provider:dependencies.searchProvider,
+        ...(dependencies.searchPlanner ? {planner:dependencies.searchPlanner} : {}),
+        signal:context.req.raw.signal,
+      });
+      return context.json(result);
+    } catch {
+      return context.json({error:"Public-source discovery failed"},502);
+    }
   });
 
   app.post("/api/search", async (context) => {

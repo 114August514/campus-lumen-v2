@@ -27,7 +27,15 @@ describe("Hono API boundary", () => {
     const app = createApp();
     const result = await app.request("/api/health");
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ status: "ok", searchProvider: null, contentProvider: null, modelConfigured: false, sourceStoreConfigured: false });
+    expect(await result.json()).toEqual({ status: "ok", searchProvider: null, searchPlannerConfigured: false, contentProvider: null, modelConfigured: false, sourceStoreConfigured: false });
+  });
+
+  test("health reports whether optional query planning is enabled", async () => {
+    const app = createApp({ searchPlanner: async () => ({
+      strategy:"direct",queries:[{query:"research",purpose:"original"}],warnings:[],
+    }) });
+    const result = await app.request("/api/health");
+    expect((await result.json() as {searchPlannerConfigured:boolean}).searchPlannerConfigured).toBe(true);
   });
 
   test("rejects malformed JSON and invalid search requests", async () => {

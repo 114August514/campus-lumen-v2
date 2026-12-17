@@ -1,6 +1,6 @@
 # 0004 — Pluggable search providers; Exa as first adapter candidate
 
-Status: provisional for Phase 0. Not yet selected as the production default.
+Status: provisional for Phase 1. Exa remains the first adapter candidate; no production default is selected.
 
 ## Context
 
@@ -15,6 +15,10 @@ The product needs semantic information discovery, source diversity, freshness co
 - Do not treat provider scores as probabilities or highlights as verified Evidence.
 - Keep Tavily and Brave as alternatives. Compare on the same Chinese/USTC and cross-domain task set before choosing a production default.
 - Keep the local literal matcher only as a deterministic diagnostic baseline, not as product search.
+- When a model is configured and the explicit experimental flag is enabled, optionally generate at most two complementary semantic search queries. Always execute the original user query as well; if planning fails or is unavailable, fall back to that original query.
+- Send only user-confirmed hard conditions and preferences to the planner. Exclude unresolved conditions and inferred suggestions.
+- Execute at most two provider queries concurrently. Merge duplicate results by canonical URL, retain the provider ranks and query matches, and never synthesize a cross-query confidence or relevance score.
+- Display the generated queries, their purposes, total elapsed time and external provider cost separately from model-planning cost. Search remains an explicit user action.
 
 ## Evidence
 
@@ -32,3 +36,24 @@ The official Exa JavaScript SDK is MIT-licensed and exposes typed search results
 ## Consequences
 
 The application can use a mature search provider without coupling domain logic to it. If Exa underperforms, replace the adapter or add another provider without changing the domain model.
+
+## Phase 1 semantic query planning
+
+POST /api/search/discover uses the configured model (when available) to propose
+up to two complementary natural-language queries, then searches the original
+user wording plus those suggestions through the existing provider adapter. The
+original query is never replaced. A planning error falls back to one direct
+provider search rather than blocking discovery. Search calls are bounded to two
+concurrent requests and final results are deduplicated by canonical URL. The UI
+shows each query and purpose, and how many queries surfaced each result.
+
+The planner receives only user-confirmed hard conditions and soft preferences;
+unresolved conditions are excluded. The user must explicitly initiate search.
+The UI warns that the goal and confirmed conditions may be sent to the configured
+model and that the generated queries are sent to the external search provider.
+
+This is a candidate query-expansion strategy, not a validated ranking algorithm. It is disabled by default and requires the explicit CAMPUS_LUMEN_SEARCH_PLANNER=1 flag.
+The local VLab tunnel exposes model metadata, but chat completions reject the placeholder credential with HTTP 401; no authorized model token or Exa key is configured in the project.
+Representative scenario fixtures verify the contract, but query quality,
+Chinese USTC recall, source diversity, freshness, cost and latency still need a
+small adjudicated benchmark before enabling model expansion in real use.
