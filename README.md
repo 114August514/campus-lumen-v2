@@ -142,3 +142,13 @@ authorized model token configured. Planner and provider behavior therefore have
 fixture coverage only. Search-quality and
 cost benefits must be measured on representative Chinese USTC tasks before
 depending on model expansion.
+
+## Search planning benchmark
+
+Before enabling model-assisted query expansion, run the paired direct-vs-expanded
+benchmark described in docs/experiments/search-planning-benchmark.md. The runner
+compares public USTC/campus scenarios, records query sets, URLs, provider ranks,
+matched queries, domains, latency and external provider cost, and leaves
+relevance/primary-source/freshness fields for manual adjudication. It does not
+invent a relevance score. The application feature flag stays off until this
+small acceptance set shows a useful improvement.

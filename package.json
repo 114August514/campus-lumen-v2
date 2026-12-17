@@ -17,7 +17,8 @@
     "experiment:exa-search": "bun experiments/search-provider/exa-smoke.ts",
     "server:dev": "bun --watch src/server/index.ts",
     "server:start": "bun src/server/index.ts",
-    "experiment:exa-content": "bun experiments/search-provider/exa-content-smoke.ts"
+    "experiment:exa-content": "bun experiments/search-provider/exa-content-smoke.ts",
+    "benchmark:search-planning": "bun scripts/search-planning-benchmark.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.107",
