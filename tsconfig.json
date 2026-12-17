@@ -9,14 +9,19 @@
     "noEmit": true,
     "skipLibCheck": true,
     "types": [
-      "bun"
-    ]
+      "bun",
+      "vite/client"
+    ],
+    "jsx": "react-jsx"
   },
   "include": [
     "src/**/*.ts",
     "tests/**/*.ts",
     "experiments/**/*.ts",
     "src/ai/**/*.ts",
-    "experiments/model-runtime/**/*.ts"
+    "experiments/model-runtime/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.d.ts",
+    "vite.config.ts"
   ]
 }

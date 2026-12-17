@@ -1,0 +1,69 @@
+import { expect, test } from "@playwright/test";
+
+test("desktop workspace clearly identifies the independent prototype", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "让信息主动找到你。" })).toBeVisible();
+  await expect(page.getByText("当前工作区", { exact: true })).toBeVisible();
+  await expect(page.getByText("Campus Lumen 是独立开发中的信息工作台原型，并非学校官方服务。")).toBeVisible();
+});
+
+test("suggested prompt enters the chat and local demo response is explicit", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /寻找暑期科研机会/ }).click();
+  const prompt = "帮我寻找适合本科生的暑期科研机会，先从官方实验室和学院来源开始。";
+  await expect(page.getByPlaceholder(/例如：我想找/)).toHaveValue(prompt);
+  await page.getByRole("button", { name: "发送消息" }).click();
+  await expect(page.getByText(prompt)).toBeVisible();
+  await expect(page.getByText(/真实搜索、来源读取、需求评估和模型任务尚未接入此界面/)).toBeVisible();
+});
+
+test("desktop source context panel can be hidden and restored", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("当前工作区", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "切换信息源面板" }).click();
+  await expect(page.getByText("当前工作区", { exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "切换信息源面板" }).click();
+  await expect(page.getByText("当前工作区", { exact: true })).toBeVisible();
+});
+
+test("source connection dialog explains authorization and prototype limits", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "连接信息源" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(/不会在此处请求或保存你的账号凭据/)).toBeVisible();
+  await dialog.getByRole("button", { name: "知道了" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("mobile navigation opens and routes to the recent-conversation placeholder", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "打开导航" }).click();
+  await expect(page.getByRole("button", { name: "最近对话" })).toBeVisible();
+  await page.getByRole("button", { name: "最近对话" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "最近对话" })).toBeVisible();
+});
+
+test("mobile source context opens in a drawer", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "切换信息源面板" }).click();
+  await expect(page.getByText("当前工作区", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "连接信息源" })).toBeVisible();
+});
+
+test("workspace context switches between sources, requirements and artifacts", async ({ page }) => {
+  await page.goto("/");
+  const panel = page.locator(".source-panel");
+  await panel.getByRole("tab", { name: "需求" }).click();
+  await expect(panel.getByText("硬性条件", { exact: true })).toBeVisible();
+  await expect(panel.getByText("未知与冲突", { exact: true })).toBeVisible();
+  await panel.getByRole("tab", { name: "产物" }).click();
+  await expect(panel.getByText("机会对比表", { exact: true })).toBeVisible();
+  await expect(panel.getByText("申请清单", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "创建机会对比表" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "创建：机会对比表" })).toBeVisible();
+});

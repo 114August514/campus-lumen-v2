@@ -1,0 +1,690 @@
+import { useRef, useState } from "react";
+import {
+  Alert,
+  Avatar,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Drawer,
+  IconButton,
+  List,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
+  Paper,
+  Snackbar,
+  Stack,
+  Tab,
+  Tabs,
+  TextField,
+  Tooltip,
+  Typography,
+  useMediaQuery,
+} from "@mui/material";
+import { useTheme } from "@mui/material/styles";
+import AddRounded from "@mui/icons-material/AddRounded";
+import ArchiveOutlined from "@mui/icons-material/ArchiveOutlined";
+import ArrowUpwardRounded from "@mui/icons-material/ArrowUpwardRounded";
+import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
+import BookmarkBorderRounded from "@mui/icons-material/BookmarkBorderRounded";
+import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
+import CloseRounded from "@mui/icons-material/CloseRounded";
+import FolderOutlined from "@mui/icons-material/FolderOutlined";
+import HelpOutlineRounded from "@mui/icons-material/HelpOutlineRounded";
+import HistoryRounded from "@mui/icons-material/HistoryRounded";
+import LibraryBooksOutlined from "@mui/icons-material/LibraryBooksOutlined";
+import MenuRounded from "@mui/icons-material/MenuRounded";
+import MoreHorizRounded from "@mui/icons-material/MoreHorizRounded";
+import SearchRounded from "@mui/icons-material/SearchRounded";
+import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
+import SourceOutlined from "@mui/icons-material/SourceOutlined";
+import TuneRounded from "@mui/icons-material/TuneRounded";
+import WorkspacesOutlined from "@mui/icons-material/WorkspacesOutlined";
+
+type Message = {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+};
+
+const promptCards = [
+  {
+    title: "寻找暑期科研机会",
+    description: "结合年级、研究方向和时间安排",
+    prompt: "帮我寻找适合本科生的暑期科研机会，先从官方实验室和学院来源开始。",
+    icon: <LibraryBooksOutlined />,
+  },
+  {
+    title: "比较实习与项目",
+    description: "整理要求、时间、地点与申请成本",
+    prompt: "帮我比较适合我的实习机会，并把硬性要求、软性偏好和未知信息分开。",
+    icon: <WorkspacesOutlined />,
+  },
+  {
+    title: "探索竞赛与跨领域机会",
+    description: "从兴趣出发，不局限于单一类别",
+    prompt: "我还不确定想参加什么，可以先通过几个问题帮我明确方向，再寻找相关竞赛和项目。",
+    icon: <AutoAwesomeRounded />,
+  },
+];
+
+const sourceGroups = [
+  { title: "学校与学院通知", detail: "官方通知、培养方案、校内资源", icon: <LibraryBooksOutlined /> },
+  { title: "实验室与课题组", detail: "研究方向、招募信息、导师主页", icon: <SourceOutlined /> },
+  { title: "企业与招聘页面", detail: "实习岗位、校招与申请要求", icon: <WorkspacesOutlined /> },
+  { title: "竞赛与组织方", detail: "赛事公告、规则与时间节点", icon: <BookmarkBorderRounded /> },
+];
+
+function BrandMark() {
+  return (
+    <Box className="brand-mark" aria-hidden="true">
+      <AutoAwesomeRounded sx={{ fontSize: 19 }} />
+    </Box>
+  );
+}
+
+function Sidebar({
+  activeNav,
+  onNavigate,
+  onNewConversation,
+}: {
+  activeNav: string;
+  onNavigate: (value: string) => void;
+  onNewConversation: () => void;
+}) {
+  const navItems = [
+    { id: "workspace", label: "工作台", icon: <WorkspacesOutlined /> },
+    { id: "recent", label: "最近对话", icon: <HistoryRounded /> },
+    { id: "saved", label: "已保存", icon: <BookmarkBorderRounded /> },
+    { id: "archive", label: "归档", icon: <ArchiveOutlined /> },
+  ];
+
+  return (
+    <Box className="sidebar-content">
+      <Stack direction="row" spacing={1.4} className="brand-row" sx={{ alignItems: "center" }}>
+        <BrandMark />
+        <Box sx={{ minWidth: 0 }}>
+          <Typography className="brand-name">Campus Lumen</Typography>
+          <Typography className="brand-caption">信息发现工作台</Typography>
+        </Box>
+      </Stack>
+
+      <Button
+        fullWidth
+        variant="contained"
+        startIcon={<AddRounded />}
+        onClick={onNewConversation}
+        className="new-chat-button"
+      >
+        新建对话
+      </Button>
+
+      <Typography className="nav-section-label">工作空间</Typography>
+      <List disablePadding className="nav-list">
+        {navItems.map((item) => (
+          <ListItemButton
+            key={item.id}
+            selected={activeNav === item.id}
+            onClick={() => onNavigate(item.id)}
+            className="nav-item"
+          >
+            <ListItemIcon>{item.icon}</ListItemIcon>
+            <ListItemText primary={item.label} />
+          </ListItemButton>
+        ))}
+      </List>
+
+      <Divider sx={{ my: 2.1 }} />
+      <Stack direction="row" sx={{ px: 1.2, mb: 0.8, alignItems: "center", justifyContent: "space-between" }}>
+        <Typography className="nav-section-label" sx={{ mb: 0 }}>项目</Typography>
+        <Tooltip title="项目功能原型">
+          <IconButton size="small" aria-label="添加项目" onClick={() => onNavigate("projects")}>
+            <AddRounded fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      </Stack>
+      <List disablePadding className="nav-list">
+        <ListItemButton selected={activeNav === "projects"} onClick={() => onNavigate("projects")} className="nav-item">
+          <ListItemIcon><FolderOutlined /></ListItemIcon>
+          <ListItemText primary="科研与升学" secondary="示例项目" />
+        </ListItemButton>
+        <ListItemButton onClick={() => onNavigate("projects")} className="nav-item">
+          <ListItemIcon><FolderOutlined /></ListItemIcon>
+          <ListItemText primary="实习与职业" secondary="尚未开始" />
+        </ListItemButton>
+      </List>
+
+      <Box sx={{ flex: 1, minHeight: 24 }} />
+      <Box className="sidebar-footer">
+        <Button
+          fullWidth
+          color="inherit"
+          startIcon={<HelpOutlineRounded />}
+          onClick={() => onNavigate("help")}
+          className="sidebar-footer-button"
+        >
+          使用帮助
+        </Button>
+        <Button
+          fullWidth
+          color="inherit"
+          startIcon={<SettingsOutlined />}
+          onClick={() => onNavigate("settings")}
+          className="sidebar-footer-button"
+        >
+          设置
+        </Button>
+        <Divider sx={{ my: 1.4 }} />
+        <Stack direction="row" spacing={1.2} sx={{ px: 1, alignItems: "center" }}>
+          <Avatar sx={{ width: 32, height: 32, bgcolor: "#E6ECF2", color: "#3D5D79", fontSize: 13 }}>U</Avatar>
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            <Typography className="account-name">本地工作区</Typography>
+            <Typography className="account-caption">个人空间 · 原型</Typography>
+          </Box>
+          <IconButton size="small" aria-label="更多账户选项" onClick={() => onNavigate("settings")}>
+            <MoreHorizRounded fontSize="small" />
+          </IconButton>
+        </Stack>
+      </Box>
+    </Box>
+  );
+}
+
+function SourcePanel({ onConnect }: { onConnect: (title: string) => void }) {
+  const [tab, setTab] = useState("sources");
+  return (
+    <Box className="source-panel">
+      <Stack direction="row" sx={{ mb: 1.5, alignItems: "center", justifyContent: "space-between" }}>
+        <Box>
+          <Typography className="panel-eyebrow">WORKSPACE CONTEXT</Typography>
+          <Typography variant="h4" sx={{ mt: 0.45 }}>当前工作区</Typography>
+        </Box>
+        <Tooltip title="工作区设置">
+          <IconButton size="small" onClick={() => onConnect("工作区设置")} aria-label="工作区设置">
+            <TuneRounded fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      </Stack>
+
+      <Tabs
+        value={tab}
+        onChange={(_, value: string) => setTab(value)}
+        variant="fullWidth"
+        className="context-tabs"
+        aria-label="工作区面板"
+      >
+        <Tab label="来源" value="sources" />
+        <Tab label="需求" value="requirements" />
+        <Tab label="产物" value="artifacts" />
+      </Tabs>
+
+      {tab === "sources" && (
+        <Box>
+          <Stack direction="row" sx={{ mb: 1.1, alignItems: "center", justifyContent: "space-between" }}>
+            <Typography className="panel-section-title">信息来源</Typography>
+            <Typography className="muted-count">0 已连接</Typography>
+          </Stack>
+          <Stack spacing={0.8}>
+            {sourceGroups.map((source) => (
+              <Paper
+                key={source.title}
+                variant="outlined"
+                className="source-row"
+                onClick={() => onConnect(source.title)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") onConnect(source.title);
+                }}
+              >
+                <Box className="source-icon">{source.icon}</Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography className="source-title">{source.title}</Typography>
+                  <Typography className="source-description">{source.detail}</Typography>
+                </Box>
+                <ChevronRightRounded sx={{ color: "text.disabled", fontSize: 19 }} />
+              </Paper>
+            ))}
+          </Stack>
+          <Button
+            fullWidth
+            variant="outlined"
+            startIcon={<AddRounded />}
+            onClick={() => onConnect("连接信息源")}
+            className="connect-source-button"
+          >
+            连接信息源
+          </Button>
+          <Box className="prototype-note">
+            <Typography className="prototype-note-title">来源状态</Typography>
+            <Typography className="prototype-note-text">
+              当前没有连接外部账号或真实信息源。后续支持公开网页与用户授权的登录态来源。
+            </Typography>
+          </Box>
+        </Box>
+      )}
+
+      {tab === "requirements" && (
+        <Box>
+          <Typography className="panel-section-title" sx={{ mb: 1.1 }}>需求结构</Typography>
+          <Stack spacing={1}>
+            <Paper variant="outlined" className="requirement-card">
+              <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+                <Typography className="requirement-title">硬性条件</Typography>
+                <Chip size="small" label="待确认" className="status-chip" />
+              </Stack>
+              <Typography className="requirement-description">只有明确表达并经用户确认的条件，才可能用于排除。</Typography>
+            </Paper>
+            <Paper variant="outlined" className="requirement-card">
+              <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+                <Typography className="requirement-title">软性偏好</Typography>
+                <Chip size="small" label="待了解" className="status-chip" />
+              </Stack>
+              <Typography className="requirement-description">用于调整排序，不会自动升级成硬性限制。</Typography>
+            </Paper>
+            <Paper variant="outlined" className="requirement-card">
+              <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+                <Typography className="requirement-title">未知与冲突</Typography>
+                <Chip size="small" label="单独保留" className="status-chip" />
+              </Stack>
+              <Typography className="requirement-description">缺失或矛盾的信息不会被强行解释成确定结论。</Typography>
+            </Paper>
+          </Stack>
+          <Button fullWidth variant="outlined" onClick={() => onConnect("需求与约束")} className="connect-source-button">
+            查看需求结构
+          </Button>
+        </Box>
+      )}
+
+      {tab === "artifacts" && (
+        <Box>
+          <Stack direction="row" sx={{ mb: 1.1, alignItems: "center", justifyContent: "space-between" }}>
+            <Typography className="panel-section-title">工作产物</Typography>
+            <Typography className="muted-count">尚无产物</Typography>
+          </Stack>
+          <Stack spacing={0.8}>
+            {[
+              { title: "机会对比表", detail: "按要求、时间、成本和证据比较", icon: <WorkspacesOutlined /> },
+              { title: "研究简报", detail: "整理发现、来源与未解决问题", icon: <LibraryBooksOutlined /> },
+              { title: "申请清单", detail: "材料、资格与关键时间节点", icon: <BookmarkBorderRounded /> },
+              { title: "时间线", detail: "重要日期、依赖关系与提醒", icon: <HistoryRounded /> },
+            ].map((artifact) => (
+              <Paper key={artifact.title} variant="outlined" className="artifact-row">
+                <Box className="source-icon">{artifact.icon}</Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography className="source-title">{artifact.title}</Typography>
+                  <Typography className="source-description">{artifact.detail}</Typography>
+                </Box>
+                <IconButton size="small" aria-label={"创建" + artifact.title} onClick={() => onConnect("创建：" + artifact.title)}>
+                  <AddRounded fontSize="small" />
+                </IconButton>
+              </Paper>
+            ))}
+          </Stack>
+          <Box className="prototype-note">
+            <Typography className="prototype-note-title">Studio / 产物</Typography>
+            <Typography className="prototype-note-text">
+              产物将与来源和对话保持关联。当前仅验证结构，尚未生成或保存文件。
+            </Typography>
+          </Box>
+        </Box>
+      )}
+
+      <Divider sx={{ my: 2.2 }} />
+      <Typography className="panel-section-title" sx={{ mb: 1.1 }}>工作原则</Typography>
+      <Stack spacing={1.25}>
+        <Stack direction="row" spacing={1.1} sx={{ alignItems: "flex-start" }}>
+          <Box className="principle-dot" />
+          <Box>
+            <Typography className="principle-title">保留未知</Typography>
+            <Typography className="principle-description">信息不足时，不把未知直接当成不符合。</Typography>
+          </Box>
+        </Stack>
+        <Stack direction="row" spacing={1.1} sx={{ alignItems: "flex-start" }}>
+          <Box className="principle-dot" />
+          <Box>
+            <Typography className="principle-title">证据可追溯</Typography>
+            <Typography className="principle-description">重要结论可以回到来源和原文位置。</Typography>
+          </Box>
+        </Stack>
+      </Stack>
+    </Box>
+  );
+}
+export default function App() {
+  const muiTheme = useTheme();
+  const isMobile = useMediaQuery(muiTheme.breakpoints.down("md"));
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [mobileSourcesOpen, setMobileSourcesOpen] = useState(false);
+  const [sourcesVisible, setSourcesVisible] = useState(true);
+  const [activeNav, setActiveNav] = useState("workspace");
+  const [composer, setComposer] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [sourceDialog, setSourceDialog] = useState("");
+  const [toastOpen, setToastOpen] = useState(false);
+  const composerRef = useRef<HTMLInputElement | null>(null);
+
+  const navigate = (value: string) => {
+    setActiveNav(value);
+    setMobileNavOpen(false);
+    if (value !== "workspace") {
+      setSourceDialog(
+        value === "recent" ? "最近对话" :
+        value === "saved" ? "已保存内容" :
+        value === "archive" ? "归档" :
+        value === "projects" ? "项目空间" :
+        value === "settings" ? "设置" : "使用帮助",
+      );
+    }
+  };
+
+  const newConversation = () => {
+    setMessages([]);
+    setComposer("");
+    setActiveNav("workspace");
+    setMobileNavOpen(false);
+  };
+
+  const sendMessage = () => {
+    const content = composer.trim();
+    if (!content) return;
+    const now = Date.now();
+    setMessages((current) => [
+      ...current,
+      { id: now, role: "user", content },
+      {
+        id: now + 1,
+        role: "assistant",
+        content: "已收到这条需求。当前界面是交互原型，消息暂时保存在本地演示状态；真实搜索、来源读取、需求评估和模型任务尚未接入此界面。",
+      },
+    ]);
+    setComposer("");
+    setToastOpen(true);
+  };
+
+  const fillPrompt = (prompt: string) => {
+    setComposer(prompt);
+    composerRef.current?.focus();
+  };
+
+  const openSourcePanel = () => {
+    if (isMobile) setMobileSourcesOpen(true);
+    else setSourcesVisible((visible) => !visible);
+  };
+
+  const sidebar = (
+    <Sidebar
+      activeNav={activeNav}
+      onNavigate={navigate}
+      onNewConversation={newConversation}
+    />
+  );
+
+  return (
+    <Box className="app-shell">
+      <Drawer
+        variant={isMobile ? "temporary" : "permanent"}
+        open={isMobile ? mobileNavOpen : true}
+        onClose={() => setMobileNavOpen(false)}
+        className="left-drawer"
+        sx={{
+          width: isMobile ? 272 : 256,
+          flexShrink: 0,
+          "& .MuiDrawer-paper": {
+            width: isMobile ? 272 : 256,
+            boxSizing: "border-box",
+            borderRight: "1px solid",
+            borderColor: "divider",
+            bgcolor: "#FAFBFC",
+          },
+        }}
+      >
+        {sidebar}
+      </Drawer>
+
+      <Box component="main" className="main-shell">
+        <Box component="header" className="topbar">
+          <Stack direction="row" spacing={1.1} sx={{ minWidth: 0, alignItems: "center" }}>
+            {isMobile && (
+              <IconButton onClick={() => setMobileNavOpen(true)} aria-label="打开导航">
+                <MenuRounded />
+              </IconButton>
+            )}
+            <Box sx={{ minWidth: 0 }}>
+              <Typography className="topbar-title">工作台</Typography>
+              <Typography className="topbar-subtitle">把信息整理成可以判断的依据</Typography>
+            </Box>
+          </Stack>
+          <Stack direction="row" spacing={0.8} sx={{ alignItems: "center" }}>
+            <Chip size="small" label="Preview" className="preview-chip" />
+            <Tooltip title="搜索">
+              <IconButton aria-label="搜索" onClick={() => composerRef.current?.focus()}>
+                <SearchRounded />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="当前工作区信息">
+              <IconButton aria-label="切换信息源面板" onClick={openSourcePanel}>
+                <SourceOutlined />
+              </IconButton>
+            </Tooltip>
+            <Avatar className="topbar-avatar">U</Avatar>
+          </Stack>
+        </Box>
+
+        <Box className={sourcesVisible ? "workspace-content" : "workspace-content no-sources"}>
+          <Box className="center-column">
+            <Stack direction="row" spacing={1} className="breadcrumb" sx={{ alignItems: "center" }}>
+              <Typography>工作空间</Typography>
+              <ChevronRightRounded sx={{ fontSize: 15 }} />
+              <Typography color="text.primary">新对话</Typography>
+            </Stack>
+
+            {messages.length === 0 ? (
+              <Box className="welcome-area">
+                <Box className="welcome-kicker">
+                  <BrandMark />
+                  <Typography>从探索开始，不必先有完整答案</Typography>
+                </Box>
+                <Typography variant="h1" className="welcome-title">
+                  让信息主动找到你。
+                </Typography>
+                <Typography className="welcome-subtitle">
+                  说说你正在寻找什么。我们会逐步澄清目标、发现信息来源，再把证据和不确定性整理清楚。
+                </Typography>
+
+                <Paper variant="outlined" className="composer-card">
+                  <TextField
+                    inputRef={composerRef}
+                    fullWidth
+                    multiline
+                    minRows={2}
+                    maxRows={6}
+                    variant="standard"
+                    placeholder="例如：我想找适合大三学生的暑期科研机会……"
+                    value={composer}
+                    onChange={(event) => setComposer(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && !event.shiftKey) {
+                        event.preventDefault();
+                        sendMessage();
+                      }
+                    }}
+                    slotProps={{ input: { disableUnderline: true } }}
+                  />
+                  <Stack direction="row" sx={{ mt: 1.5, alignItems: "center", justifyContent: "space-between" }}>
+                    <Stack direction="row" spacing={0.8} useFlexGap sx={{ flexWrap: "wrap" }}>
+                      <Tooltip title="先通过简短问题明确目标与约束">
+                        <Chip
+                          icon={<AutoAwesomeRounded />}
+                          label="帮我明确需求"
+                          onClick={() => fillPrompt("我还不确定具体想要什么，请先通过少量关键问题帮我明确目标和约束。")}
+                          className="composer-action-chip"
+                        />
+                      </Tooltip>
+                      <Tooltip title="允许后续连接经授权的信息来源">
+                        <Chip
+                          icon={<SourceOutlined />}
+                          label="信息来源"
+                          onClick={openSourcePanel}
+                          className="composer-action-chip"
+                        />
+                      </Tooltip>
+                    </Stack>
+                    <Tooltip title="发送">
+                      <span>
+                        <IconButton
+                          color="primary"
+                          disabled={!composer.trim()}
+                          onClick={sendMessage}
+                          className="send-button"
+                          aria-label="发送消息"
+                        >
+                          <ArrowUpwardRounded />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                  </Stack>
+                </Paper>
+
+                <Stack direction="row" className="suggestion-heading" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+                  <Typography className="suggestion-title">可以从这些方向开始</Typography>
+                  <Typography className="suggestion-caption">示例问题</Typography>
+                </Stack>
+                <Box className="prompt-grid">
+                  {promptCards.map((card) => (
+                    <Paper
+                      key={card.title}
+                      variant="outlined"
+                      className="prompt-card"
+                      onClick={() => fillPrompt(card.prompt)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") fillPrompt(card.prompt);
+                      }}
+                    >
+                      <Box className="prompt-card-icon">{card.icon}</Box>
+                      <Typography className="prompt-card-title">{card.title}</Typography>
+                      <Typography className="prompt-card-description">{card.description}</Typography>
+                      <ChevronRightRounded className="prompt-card-arrow" />
+                    </Paper>
+                  ))}
+                </Box>
+
+                <Box className="principle-strip">
+                  <AutoAwesomeRounded sx={{ fontSize: 18, color: "primary.main" }} />
+                  <Typography>
+                    不确定的信息会被保留下来。你可以随时补充条件、改变方向或打断当前任务。
+                  </Typography>
+                </Box>
+              </Box>
+            ) : (
+              <Box className="conversation-area">
+                <Stack spacing={2.2}>
+                  {messages.map((message) => (
+                    <Stack key={message.id} direction="row" spacing={1.2} sx={{ justifyContent: message.role === "user" ? "flex-end" : "flex-start", alignItems: "flex-start" }}>
+                      {message.role === "assistant" && <BrandMark />}
+                      <Paper
+                        variant="outlined"
+                        className={message.role === "user" ? "message-bubble user-message" : "message-bubble assistant-message"}
+                      >
+                        <Typography>{message.content}</Typography>
+                        {message.role === "assistant" && (
+                          <Typography className="message-footnote">本地交互原型 · 未连接实时任务</Typography>
+                        )}
+                      </Paper>
+                    </Stack>
+                  ))}
+                </Stack>
+                <Paper variant="outlined" className="composer-card conversation-composer">
+                  <TextField
+                    inputRef={composerRef}
+                    fullWidth
+                    multiline
+                    minRows={2}
+                    maxRows={5}
+                    variant="standard"
+                    placeholder="继续补充条件，或提出一个新的问题……"
+                    value={composer}
+                    onChange={(event) => setComposer(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && !event.shiftKey) {
+                        event.preventDefault();
+                        sendMessage();
+                      }
+                    }}
+                    slotProps={{ input: { disableUnderline: true } }}
+                  />
+                  <Stack direction="row" sx={{ mt: 1, justifyContent: "flex-end" }}>
+                    <IconButton color="primary" disabled={!composer.trim()} onClick={sendMessage} className="send-button" aria-label="发送消息">
+                      <ArrowUpwardRounded />
+                    </IconButton>
+                  </Stack>
+                </Paper>
+              </Box>
+            )}
+
+            <Box className="main-footer">
+              <Typography>Campus Lumen 是独立开发中的信息工作台原型，并非学校官方服务。</Typography>
+              <Typography>原型阶段 · 示例交互与数据不代表实时检索结果</Typography>
+            </Box>
+          </Box>
+
+          {!isMobile && sourcesVisible && (
+            <Box component="aside" className="right-column">
+              <SourcePanel onConnect={setSourceDialog} />
+            </Box>
+          )}
+        </Box>
+      </Box>
+
+      <Drawer
+        anchor="right"
+        open={mobileSourcesOpen}
+        onClose={() => setMobileSourcesOpen(false)}
+        sx={{ "& .MuiDrawer-paper": { width: "min(360px, 92vw)", p: 2.5 } }}
+      >
+        <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
+          <IconButton onClick={() => setMobileSourcesOpen(false)} aria-label="关闭信息源面板">
+            <CloseRounded />
+          </IconButton>
+        </Stack>
+        <SourcePanel onConnect={(title) => { setMobileSourcesOpen(false); setSourceDialog(title); }} />
+      </Drawer>
+
+      <Dialog open={Boolean(sourceDialog)} onClose={() => setSourceDialog("")} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          {sourceDialog}
+          <IconButton size="small" onClick={() => setSourceDialog("")} aria-label="关闭">
+            <CloseRounded fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={1.5}>
+            <Chip label="原型占位" size="small" className="preview-chip" sx={{ alignSelf: "flex-start" }} />
+            <Typography variant="body2">
+              这一部分尚未接入持久化或真实服务。后续会复用成熟组件，并在连接信息源前明确授权范围、数据用途和撤销方式。
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              当前可以继续使用对话区验证交互流程；不会在此处请求或保存你的账号凭据。
+            </Typography>
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button variant="contained" onClick={() => setSourceDialog("")}>知道了</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar open={toastOpen} autoHideDuration={3200} onClose={() => setToastOpen(false)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
+        <Alert severity="info" variant="outlined" onClose={() => setToastOpen(false)}>
+          消息已加入本地演示对话，尚未触发真实检索。
+        </Alert>
+      </Snackbar>
+    </Box>
+  );
+}
