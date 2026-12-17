@@ -1,3 +1,4 @@
+// Server-side only: model API credentials must never enter browser bundles.
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel } from "ai";
 

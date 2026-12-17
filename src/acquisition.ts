@@ -113,6 +113,7 @@ export interface SearchHit {
   evidence: Evidence[];
 }
 /** Literal evidence retrieval baseline only. No eligibility, entailment or ranking claims. */
+/** @deprecated Diagnostic-only lexical baseline; use a mature SearchProvider for product discovery. */
 export function findEvidence(captures: readonly Capture[], terms: readonly string[]): SearchHit[] {
   const queries = [...new Set(terms.map(s => s.trim()).filter(Boolean))].slice(0, 20);
   const hits: SearchHit[] = [];

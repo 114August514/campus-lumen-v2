@@ -19,7 +19,7 @@ bun run build
 bun run test:e2e
 ```
 
-For local Playwright runs, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` if using a system Chromium binary. CI installs the managed Playwright Chromium browser.
+Optional live search experiment: configure `EXA_API_KEY` in your untracked `.env`, then run `bun run experiment:exa-search`.
 
 ## Project references
 
@@ -27,5 +27,6 @@ For local Playwright runs, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` if using a 
 - [Contributor and agent rules](AGENTS.md)
 - [Architecture decisions](docs/adr/)
 - [Model runtime experiment](docs/experiments/model-runtime.md)
+- [Search provider evaluation](docs/experiments/search-provider.md)
 
 Work and acceptance are tracked in GitHub Issues and PRs. Apache-2.0. The original campus-lumen repository remains independent.
