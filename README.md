@@ -8,7 +8,8 @@ Status: Phase 0 — experiments and a minimal vertical slice, not a production s
 
 ```sh
 bun install --frozen-lockfile
-bun run dev
+bun run server:dev  # terminal 1: local API
+bun run dev         # terminal 2: Vite frontend
 ```
 
 Checks:
@@ -18,6 +19,8 @@ bun run check
 bun run build
 bun run test:e2e
 ```
+
+The local API binds to 127.0.0.1:3001 and the Vite dev server proxies /api. Without a provider key, /api/health reports searchProvider: null and /api/search returns 503 rather than fake results.
 
 Optional live search experiment: configure `EXA_API_KEY` in your untracked `.env`, then run `bun run experiment:exa-search`.
 
