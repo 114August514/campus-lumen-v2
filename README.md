@@ -6,7 +6,8 @@ Status: Phase 0 — experiments and a minimal vertical slice, not a production s
 
 - [Domain language and product invariants](CONTEXT.md)
 - [Contributor and agent rules](AGENTS.md)
-- [Architecture decisions](docs/adr/0001-foundation.md)
+- [Architecture decisions](docs/adr/)
+- [Model runtime experiment](docs/experiments/model-runtime.md)
 - Work and acceptance: GitHub Issues and PRs.
 
 Apache-2.0. The original campus-lumen repository remains independent.

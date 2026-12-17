@@ -15,6 +15,8 @@
   "include": [
     "src/**/*.ts",
     "tests/**/*.ts",
-    "experiments/**/*.ts"
+    "experiments/**/*.ts",
+    "src/ai/**/*.ts",
+    "experiments/model-runtime/**/*.ts"
   ]
 }
