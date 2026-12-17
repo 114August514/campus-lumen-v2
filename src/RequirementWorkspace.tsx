@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Chip, Divider, Paper, Stack, TextField, Typography } from "@mui/material";
 import { IntentProposal, IntentRequest } from "./requirements";
+import type { RequirementCheckpoint } from "./workspace-checkpoint";
 import type { Requirement } from "./domain";
 
 export function useRequirementWorkspace() {
@@ -21,10 +22,12 @@ export function useRequirementWorkspace() {
   function editText(value: string) {
     cancel(); setText(value); setProposal(null); setAnswers({}); setError("");
   }
-  async function generate() {
-    const parsed = IntentRequest.safeParse({ text });
+  async function generate(input = text) {
+    const parsed = IntentRequest.safeParse({ text: input });
     if (!parsed.success) { setError("请输入 1–8000 字的需求描述。"); return; }
     cancel();
+    setText(input);
+    if (input !== text) { setProposal(null); setAnswers({}); }
     const controller = new AbortController();
     active.current = controller;
     setLoading(true); setError("");
@@ -62,7 +65,12 @@ export function useRequirementWorkspace() {
     if (next.length > 8000) { setError("需求描述超过 8000 字，请精简。"); return; }
     editText(next);
   }
-  return { text, proposal, confirmed, loading, error, manual, answers, setManual, setAnswers, editText, generate, cancel, reset, add, addManual, remove, applyAnswers };
+  function checkpoint(): RequirementCheckpoint { return {text, proposal, confirmed, manual, answers}; }
+  function restore(value: RequirementCheckpoint) {
+    cancel(); setText(value.text); setProposal(value.proposal); setConfirmed(value.confirmed);
+    setManual(value.manual); setAnswers(value.answers); setError("");
+  }
+  return { checkpoint, restore, text, proposal, confirmed, loading, error, manual, answers, setManual, setAnswers, editText, generate, cancel, reset, add, addManual, remove, applyAnswers };
 }
 export type RequirementWorkspace = ReturnType<typeof useRequirementWorkspace>;
 
@@ -77,7 +85,7 @@ export function RequirementPanel({ workspace: w }: { workspace: RequirementWorks
       placeholder="描述你想做什么、有什么限制或偏好" />
     <Typography variant="caption" color="text.secondary">生成建议会将这段文字发送给已配置的模型；请仅填写愿意发送的内容。</Typography>
     {w.loading ? <Button variant="outlined" onClick={w.cancel}>取消需求理解</Button> :
-      <Button variant="contained" disabled={!w.text.trim()} onClick={w.generate}>生成需求建议</Button>}
+      <Button variant="contained" disabled={!w.text.trim()} onClick={() => w.generate()}>生成需求建议</Button>}
     {w.error && <Alert severity="warning">{w.error}</Alert>}
     {w.proposal && <>
       <Paper variant="outlined" sx={{ p: 1.5 }}>
@@ -123,6 +131,6 @@ export function RequirementPanel({ workspace: w }: { workspace: RequirementWorks
       <Button size="small" disabled={!w.manual.trim()} onClick={() => w.addManual("soft")}>添加偏好</Button>
       <Button size="small" disabled={!w.manual.trim()} onClick={() => w.addManual("unresolved")}>添加未知</Button>
     </Stack>
-    <Typography variant="caption" color="text.secondary">仅保存在当前对话内存中；已确认条件可用于候选比较。</Typography>
+    <Typography variant="caption" color="text.secondary">已确认条件可用于候选比较。使用工作区保存功能可在本浏览器恢复。</Typography>
   </Stack>;
 }

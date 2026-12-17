@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { CandidateComparison, ComparisonRequest, ComparisonSources, type CandidateSource } from "./comparison";
+import type { ComparisonCheckpoint, ComparisonResult } from "./workspace-checkpoint";
 import type { Requirement } from "./domain";
 
-type Result = { source: CandidateSource; state: "pending" | "done" | "failed" | "cancelled"; comparison?: CandidateComparison };
+type Result = ComparisonResult;
 const statusLabels = { met: "可能符合", violated: "可能不符合", unknown: "待核验", conflicting: "存在冲突" } as const;
 
 export function useComparison() {
@@ -50,11 +51,21 @@ export function useComparison() {
     if (!chosen.length || !ComparisonRequest.safeParse({versionId: chosen[0]!.versionId, requirements}).success) {
       setError("请选择资料，并确认 1–12 项条件。"); return;
     }
+    await execute(chosen.map(source => ({source, state:"pending"})), requirements);
+  }
+  async function resume(requirements: Requirement[]) {
+    if (loading || JSON.stringify(requirements) !== JSON.stringify(evaluatedRequirements)) {
+      setError("条件已变化，请重新比较。"); return;
+    }
+    if (!results.some(r => r.state !== "done")) return;
+    await execute(results.map(r => r.state === "done" ? r : {source:r.source,state:"pending"}), evaluatedRequirements);
+  }
+  async function execute(initial: Result[], requirements: Requirement[]) {
     cancel();
     const controller = new AbortController(); active.current = controller;
     setError(""); setLoading(true); setEvaluatedRequirements(requirements.map(r => ({...r})));
-    setResults(chosen.map(source => ({source, state: "pending"}))); setOpen(true);
-    const queue = [...chosen];
+    setResults(initial); setOpen(true);
+    const queue = initial.filter(r => r.state === "pending").map(r => r.source);
     async function worker() {
       while (!controller.signal.aborted && queue.length) {
         const source = queue.shift()!;
@@ -85,7 +96,13 @@ export function useComparison() {
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = "campus-lumen-comparison.json"; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return { sources, selected, results, evaluatedRequirements, loading, refreshing, error, open, setOpen, refresh, toggle, run, cancel, reset, exportResult };
+  function checkpoint(): ComparisonCheckpoint { return {sources,selected,results,evaluatedRequirements}; }
+  function restore(value: ComparisonCheckpoint) {
+    cancel(); listRequest.current?.abort(); setRefreshing(false); setError(""); setOpen(false);
+    setSources(value.sources); setSelected(value.selected); setEvaluatedRequirements(value.evaluatedRequirements);
+    setResults(value.results.map(r => r.state === "pending" ? {...r,state:"cancelled"} : r));
+  }
+  return { checkpoint, restore, resume, sources, selected, results, evaluatedRequirements, loading, refreshing, error, open, setOpen, refresh, toggle, run, cancel, reset, exportResult };
 }
 export type ComparisonWorkspace = ReturnType<typeof useComparison>;
 
@@ -94,6 +111,7 @@ export function ComparisonPanel({ workspace: w, requirements }: {workspace: Comp
     <Typography variant="subtitle2">候选比较</Typography>
     <Typography variant="body2">从已保存的公开资料中选取最多 4 份。当前以单份资料为候选，不代表完整机会集合。</Typography>
     <Typography variant="caption" color="text.secondary">已确认条件：{requirements.length} 项。评估时将这些条件与资料正文发送给配置的模型。</Typography>
+    {!w.loading && w.results.some(r => r.state !== "done") && <Button disabled={JSON.stringify(requirements) !== JSON.stringify(w.evaluatedRequirements)} onClick={() => w.resume(requirements)}>继续未完成评估</Button>}
     <Button variant="outlined" size="small" disabled={w.refreshing || w.loading} onClick={w.refresh}>加载候选资料</Button>
     {w.error && <Alert severity="warning">{w.error}</Alert>}
     {w.sources.map(s => <Paper key={s.versionId} variant="outlined" sx={{p:1}}>

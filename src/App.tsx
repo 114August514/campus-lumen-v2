@@ -46,6 +46,7 @@ import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import SourceOutlined from "@mui/icons-material/SourceOutlined";
 import TuneRounded from "@mui/icons-material/TuneRounded";
 import WorkspacesOutlined from "@mui/icons-material/WorkspacesOutlined";
+import { WorkspaceControls } from "./WorkspaceControls";
 import { ComparisonPanel, ComparisonDialog, useComparison, type ComparisonWorkspace } from "./ComparisonWorkspace";
 import { RequirementPanel, useRequirementWorkspace, type RequirementWorkspace } from "./RequirementWorkspace";
 import { LocalSources, SourceAnalysisDialog, type SelectedSource } from "./SourceAnalysis";
@@ -59,6 +60,7 @@ type Message = {
   id: number;
   role: "user" | "assistant";
   content: string;
+  task?: boolean;
 };
 
 const promptCards = [
@@ -248,6 +250,7 @@ function SourcePanel({
   searchMeta,
   requirements,
   comparison,
+  onRestoreWorkspace,
 }: {
   onConnect: (title: string) => void;
   onSelect: (source: SelectedSource) => void;
@@ -259,6 +262,7 @@ function SourcePanel({
   searchMeta: SearchMeta | null;
   requirements: RequirementWorkspace;
   comparison: ComparisonWorkspace;
+  onRestoreWorkspace: (goal: string) => void;
 }) {
   return (
     <Box className="source-panel">
@@ -274,6 +278,7 @@ function SourcePanel({
         </Tooltip>
       </Stack>
 
+      <WorkspaceControls requirements={requirements} comparison={comparison} onRestore={onRestoreWorkspace} />
       <Tabs
         value={tab}
         onChange={(_, value: ContextTab) => onTabChange(value)}
@@ -490,6 +495,8 @@ export default function App() {
   const [selectedSource, setSelectedSource] = useState<SelectedSource | null>(null);
   const [toastOpen, setToastOpen] = useState(false);
   const composerRef = useRef<HTMLInputElement | null>(null);
+  const activeSearch = useRef<AbortController | null>(null);
+  useEffect(() => () => activeSearch.current?.abort(), []);
 
   const navigate = (value: string) => {
     setActiveNav(value);
@@ -506,6 +513,7 @@ export default function App() {
   };
 
   const newConversation = () => {
+    activeSearch.current?.abort();
     requirements.reset();
     comparison.reset();
     setSelectedSource(null);
@@ -518,6 +526,44 @@ export default function App() {
     setSearchError("");
     setSearchMeta(null);
     setContextTab("sources");
+  };
+
+  const restoreWorkspaceView = (goal: string) => {
+    activeSearch.current?.abort();
+    setSelectedSource(null);
+    setSourceDialog("");
+    setSearchState("idle");
+    setSearchResults([]);
+    setSearchError("");
+    setSearchMeta(null);
+    setMessages(goal ? [{id:Date.now(),role:"user",content:goal},{id:Date.now()+1,role:"assistant",task:true,content:"已恢复本地工作区。你可以查看已完成的比较，或继续未完成的候选评估。"}] : []);
+    setComposer("");
+    setActiveNav("workspace");
+    setContextTab("comparison");
+    setSourcesVisible(true);
+    if (isMobile) setMobileSourcesOpen(true);
+  };
+
+  const startInformationTask = () => {
+    const goal = composer.trim();
+    if (!goal || goal.length > 8000 || requirements.loading || comparison.loading) return;
+    activeSearch.current?.abort();
+    // Explicit task start; do not submit a live web search containing personal constraints.
+    requirements.reset();
+    comparison.reset();
+    setSelectedSource(null);
+    setSearchState("idle"); setSearchResults([]); setSearchMeta(null); setSearchError("");
+    setComposer("");
+    setMessages([
+      { id: Date.now(), role: "user", content: goal },
+      { id: Date.now()+1, role: "assistant", task: true,
+        content: "已启动信息任务：正在生成需求建议，同时读取已有公开资料。请确认必要条件，然后进入候选比较。实时搜索仍需你主动发起。" },
+    ]);
+    setContextTab("requirements");
+    setSourcesVisible(true);
+    if (isMobile) setMobileSourcesOpen(true);
+    void requirements.generate(goal);
+    void comparison.refresh();
   };
 
   const openRequirements = () => {
@@ -547,6 +593,9 @@ export default function App() {
   const searchPublicSources = async () => {
     const query = composer.trim();
     if (!query || searchState === "loading") return;
+    activeSearch.current?.abort();
+    const controller = new AbortController();
+    activeSearch.current = controller;
     const now = Date.now();
     const assistantId = now + 1;
     setMessages((current) => [
@@ -565,7 +614,7 @@ export default function App() {
 
     try {
       const response = await fetch("/api/search", {
-        method: "POST",
+        method: "POST", signal: controller.signal,
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           query,
@@ -585,6 +634,7 @@ export default function App() {
       if (!isSearchProviderResponse(payload)) {
         throw new Error("搜索服务返回了无法识别的结果格式。");
       }
+      if (controller.signal.aborted) return;
       const result = payload;
       setSearchResults(result.results);
       setSearchMeta({
@@ -603,6 +653,7 @@ export default function App() {
           }
         : message));
     } catch (error) {
+      if (controller.signal.aborted) return;
       const message = error instanceof TypeError
         ? "本地 API 尚未连接。请在另一个终端运行 bun run server:dev。"
         : error instanceof Error ? error.message : "搜索请求未完成。";
@@ -770,6 +821,10 @@ export default function App() {
                     </Tooltip>
                   </Stack>
                 </Paper>
+                <Stack direction="row" useFlexGap sx={{mt:1,flexWrap:"wrap",alignItems:"center",gap:1}}>
+                  <Button variant="contained" disabled={!composer.trim() || composer.trim().length > 8000 || requirements.loading || comparison.loading} onClick={startInformationTask}>启动信息任务</Button>
+                  <Typography variant="caption" color="text.secondary">将目标发送给模型，同时加载本地公开资料；不自动搜索外部网站。</Typography>
+                </Stack>
                 <Typography className="search-privacy-note">公开来源搜索会将检索语句发送给外部搜索服务，请勿包含个人敏感信息。</Typography>
 
                 <Stack direction="row" className="suggestion-heading" sx={{ alignItems: "center", justifyContent: "space-between" }}>
@@ -816,12 +871,21 @@ export default function App() {
                       >
                         <Typography>{message.content}</Typography>
                         {message.role === "assistant" && (
-                          <Typography className="message-footnote">本地交互原型 · 未连接实时任务</Typography>
+                          <Typography className="message-footnote">{message.task ? "信息任务 · 需求与资料并行准备" : "本地交互原型 · 未连接实时任务"}</Typography>
                         )}
                       </Paper>
                     </Stack>
                   ))}
                 </Stack>
+                {messages.some(m => m.task) && <Paper variant="outlined" sx={{p:2,mt:2}}>
+                  <Typography variant="subtitle2">信息任务</Typography>
+                  <Typography variant="body2">需求理解：{requirements.loading ? "进行中" : requirements.confirmed.length ? requirements.confirmed.length + " 项已确认" : requirements.proposal ? "建议待确认" : requirements.error ? "未完成，可手动补充" : "待补充"}；公开资料：{comparison.refreshing ? "加载中" : comparison.error && !comparison.sources.length ? "加载或比较未完成" : comparison.sources.length + " 份"}。</Typography>
+                  <Stack direction="row" useFlexGap sx={{gap:1,flexWrap:"wrap",mt:1}}>
+                    <Button size="small" onClick={() => {setContextTab("requirements");setSourcesVisible(true);if(isMobile)setMobileSourcesOpen(true);}}>确认需求</Button>
+                    <Button size="small" onClick={() => {setContextTab("comparison");setSourcesVisible(true);if(isMobile)setMobileSourcesOpen(true);}}>选择候选并比较</Button>
+                    {(requirements.loading || comparison.loading) && <Button size="small" onClick={() => {requirements.cancel();comparison.cancel();}}>停止分析</Button>}
+                  </Stack>
+                </Paper>}
                 <Paper variant="outlined" className="composer-card conversation-composer">
                   <TextField
                     inputRef={composerRef}
@@ -877,6 +941,7 @@ export default function App() {
                 searchMeta={searchMeta}
                 requirements={requirements}
                 comparison={comparison}
+                onRestoreWorkspace={restoreWorkspaceView}
               />
             </Box>
           )}
@@ -905,6 +970,7 @@ export default function App() {
           searchMeta={searchMeta}
                 requirements={requirements}
                 comparison={comparison}
+                onRestoreWorkspace={restoreWorkspaceView}
         />
       </Drawer>
 

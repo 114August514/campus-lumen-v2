@@ -80,3 +80,25 @@ The export is a local file, not a persisted or resumable in-app artifact.
 
 Comparison is local-development only. Configure an authorized model endpoint
 before invoking it. No search API key is needed for existing public snapshots.
+
+## Resumable local information task (Phase 1)
+
+Enter a goal and choose 启动信息任务 to start model-based requirement proposals
+and local public snapshot listing concurrently. Confirm or manually add the
+conditions; choose candidates and compare. The task does not send the goal
+automatically to an external search provider. Ordinary chat remains a demo;
+live search and source acquisition still require explicit actions.
+
+Use 保存工作区 in the context panel to explicitly save a versioned checkpoint
+in this browser's localStorage. It contains the requirement draft, confirmations,
+clarification answers, selected source references and comparison results, not
+provider credentials or full source snapshots. It replaces the previous single
+checkpoint; 恢复工作区 restores it, and 删除保存副本 clears the stored copy.
+Do not save sensitive information on shared devices. Browser data deletion also
+deletes the checkpoint. No sync, server-side task queue or multi-user support.
+
+On restoration, in-flight comparison rows become interrupted; no request
+automatically resumes. 继续未完成评估 retries failed/interrupted candidates
+only if the confirmed requirements are unchanged. Completed results are reused.
+Changing conditions requires a new comparison. The browser-level abort signal
+does not establish cancellation of upstream model work or billing.

@@ -313,3 +313,53 @@ test("candidate comparison preserves failed candidates, evidence, and stale requ
   await panel.getByRole("tab",{name:"比较"}).click();
   await expect(panel.getByRole("button",{name:"查看最近比较"})).toHaveCount(0);
 });
+
+test("information task prepares requirements and sources concurrently, restores checkpoint, retries only incomplete candidates",async({page})=>{
+  const sources=[{versionId:"a".repeat(64),title:"活动 A",url:"https://example.org/a",acquiredAt:"2026-12-17T00:00:00Z"},{versionId:"b".repeat(64),title:"活动 B",url:"https://example.org/b",acquiredAt:"2026-12-17T00:00:00Z"}];
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  const calls:string[]=[];
+  await page.route("**/api/requirements/propose",async r=>{
+    await gate;
+    return r.fulfill({json:{goal:"比较活动",suggestions:[{requirement:{id:"s",description:"允许个人参加",origin:"inferred",importance:"unresolved"},suggestedImportance:"hard",userQuote:"必须个人参加"}],questions:[]}});
+  });
+  await page.route("**/api/comparison/sources",r=>r.fulfill({json:{sources}}));
+  await page.route("**/api/comparison/assess",r=>{
+    const body=r.request().postDataJSON();
+    const source=sources.find(s=>s.versionId===body.versionId)!;
+    calls.push(source.versionId);
+    if(source===sources[1] && calls.filter(id=>id===source.versionId).length===1) return r.fulfill({status:502,json:{error:"temporary failure"}});
+    return r.fulfill({json:{source,textCoverage:"full",assessments:body.requirements.map((requirement:any)=>({requirement,status:"unknown",reason:"待核验",evidence:[]}))}});
+  });
+  await page.goto("/");
+  await page.getByPlaceholder(/例如：我想找/).fill("我想找活动，必须个人参加");
+  await page.getByRole("button",{name:"启动信息任务"}).click();
+  await expect(page.getByText(/公开资料：2 份/)).toBeVisible();
+  await expect(page.getByText(/需求理解：进行中/)).toBeVisible();
+  release();
+  const panel=page.locator(".source-panel");
+  await panel.getByRole("button",{name:"确认为硬性"}).click();
+  await panel.getByRole("button",{name:"进入候选比较"}).click();
+  await panel.getByRole("checkbox",{name:/活动 A/}).check();
+  await panel.getByRole("checkbox",{name:/活动 B/}).check();
+  await panel.getByRole("button",{name:"开始候选比较"}).click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog.getByText("评估失败 · 可重试")).toBeVisible();
+  await expect(dialog.getByRole("button",{name:"导出对比 JSON"})).toBeEnabled();
+  await dialog.getByRole("button",{name:"关闭",exact:true}).click();
+  await page.getByRole("button",{name:"保存工作区",exact:true}).click();
+  await expect(page.getByText(/已保存此工作区/)).toBeVisible();
+  await page.reload();
+  await page.getByRole("button",{name:"恢复工作区",exact:true}).click();
+  await expect(panel.getByRole("button",{name:"继续未完成评估"})).toBeEnabled();
+  await panel.getByRole("button",{name:"继续未完成评估"}).click();
+  await expect(dialog.getByText("评估失败 · 可重试")).toHaveCount(0);
+  await expect(dialog.getByRole("button",{name:"导出对比 JSON"})).toBeEnabled();
+  expect(calls.filter(id=>id===sources[0]!.versionId)).toHaveLength(1);
+  expect(calls.filter(id=>id===sources[1]!.versionId)).toHaveLength(2);
+  await dialog.getByRole("button",{name:"关闭",exact:true}).click();
+  await page.getByRole("button",{name:"删除保存副本"}).click();
+  await page.reload();
+  await page.getByRole("button",{name:"恢复工作区",exact:true}).click();
+  await expect(page.getByText("没有已保存的工作区。")).toBeVisible();
+});
