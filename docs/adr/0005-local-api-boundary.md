@@ -13,7 +13,7 @@ The React client must not contain model or search API credentials. Search provid
 - Expose `GET /api/health` and a validated `POST /api/search`.
 - Inject a provider through `createApp` for deterministic tests; production wiring reads the optional `EXA_API_KEY` from the server environment.
 - Validate request payloads with the shared Zod schema. Propagate request cancellation. Return sanitized upstream errors.
-- Vite proxies `/api` to the local Hono server during development.
+- Vite proxies `/api` to the local Hono server during development. The React workspace calls `POST /api/search` only when the user explicitly selects public-source search; normal chat messages do not automatically incur search-provider calls.
 
 ## Limitations
 

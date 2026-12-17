@@ -20,6 +20,7 @@ The local USTC VIS skill explicitly prohibits applying the official USTC logo or
 ## Current prototype
 
 - New conversation, prompt suggestions, message composition and local demo response.
+- Explicit public-source search action calls the application API; search results are labeled as unverified snippets, and a missing provider is shown as a configuration error rather than fabricated data.
 - Project/history navigation placeholders.
 - Context tabs for sources, user requirements and work artifacts, with explicit empty states.
 - Toggleable source/context panel on desktop and a drawer on mobile.
@@ -32,7 +33,7 @@ This is a frontend shell, not a connected product. It does not yet persist conve
 
 ## Validation
 
-Seven Playwright E2E tests cover desktop layout, prompt composition, local demo messaging, context-panel toggling, source-authorization explanation and mobile navigation/context drawers. Desktop and mobile screenshots were reviewed locally.
+Ten Playwright E2E tests cover desktop layout, prompt composition, local demo messaging, context-panel toggling, source-authorization explanation and mobile navigation/context drawers. Desktop and mobile screenshots were reviewed locally.
 
 ## References
 

@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -45,6 +46,11 @@ import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import SourceOutlined from "@mui/icons-material/SourceOutlined";
 import TuneRounded from "@mui/icons-material/TuneRounded";
 import WorkspacesOutlined from "@mui/icons-material/WorkspacesOutlined";
+import type { SearchProviderResponse, SearchProviderResult } from "./search/types";
+
+type ContextTab = "sources" | "requirements" | "artifacts";
+type SearchState = "idle" | "loading" | "success" | "error";
+type SearchMeta = Pick<SearchProviderResponse, "provider" | "searchTimeMs" | "warnings" | "notices">;
 
 type Message = {
   id: number;
@@ -195,8 +201,55 @@ function Sidebar({
   );
 }
 
-function SourcePanel({ onConnect }: { onConnect: (title: string) => void }) {
-  const [tab, setTab] = useState("sources");
+function isSearchProviderResponse(value: unknown): value is SearchProviderResponse {
+  if (!value || typeof value !== "object") return false;
+  const response = value as Record<string, unknown>;
+  if (typeof response.provider !== "string" || typeof response.requestId !== "string" ||
+      !(typeof response.searchTimeMs === "number" || response.searchTimeMs === null) ||
+      !Array.isArray(response.warnings) || !response.warnings.every((item) => typeof item === "string") ||
+      !Array.isArray(response.notices) || !response.notices.every((item) => typeof item === "string") ||
+      !Array.isArray(response.results)) return false;
+  return response.results.every((item) => {
+    if (!item || typeof item !== "object") return false;
+    const result = item as Record<string, unknown>;
+    return typeof result.rank === "number" &&
+      typeof result.providerResultId === "string" &&
+      typeof result.url === "string" &&
+      (typeof result.title === "string" || result.title === null) &&
+      (typeof result.publishedAt === "string" || result.publishedAt === null) &&
+      (typeof result.author === "string" || result.author === null) &&
+      (typeof result.providerScore === "number" || result.providerScore === null) &&
+      Array.isArray(result.highlights) &&
+      result.highlights.every((highlight) => typeof highlight === "string");
+  });
+}
+
+function safeWebUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function SourcePanel({
+  onConnect,
+  tab,
+  onTabChange,
+  searchState,
+  searchResults,
+  searchError,
+  searchMeta,
+}: {
+  onConnect: (title: string) => void;
+  tab: ContextTab;
+  onTabChange: (value: ContextTab) => void;
+  searchState: SearchState;
+  searchResults: SearchProviderResult[];
+  searchError: string;
+  searchMeta: SearchMeta | null;
+}) {
   return (
     <Box className="source-panel">
       <Stack direction="row" sx={{ mb: 1.5, alignItems: "center", justifyContent: "space-between" }}>
@@ -213,7 +266,7 @@ function SourcePanel({ onConnect }: { onConnect: (title: string) => void }) {
 
       <Tabs
         value={tab}
-        onChange={(_, value: string) => setTab(value)}
+        onChange={(_, value: ContextTab) => onTabChange(value)}
         variant="fullWidth"
         className="context-tabs"
         aria-label="工作区面板"
@@ -226,31 +279,104 @@ function SourcePanel({ onConnect }: { onConnect: (title: string) => void }) {
       {tab === "sources" && (
         <Box>
           <Stack direction="row" sx={{ mb: 1.1, alignItems: "center", justifyContent: "space-between" }}>
-            <Typography className="panel-section-title">信息来源</Typography>
-            <Typography className="muted-count">0 已连接</Typography>
+            <Typography className="panel-section-title">公开来源</Typography>
+            <Typography className="muted-count">
+              {searchState === "success" ? searchResults.length + " 条结果" : "检索与连接"}
+            </Typography>
           </Stack>
-          <Stack spacing={0.8}>
-            {sourceGroups.map((source) => (
-              <Paper
-                key={source.title}
-                variant="outlined"
-                className="source-row"
-                onClick={() => onConnect(source.title)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") onConnect(source.title);
-                }}
-              >
-                <Box className="source-icon">{source.icon}</Box>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography className="source-title">{source.title}</Typography>
-                  <Typography className="source-description">{source.detail}</Typography>
-                </Box>
-                <ChevronRightRounded sx={{ color: "text.disabled", fontSize: 19 }} />
-              </Paper>
-            ))}
-          </Stack>
+
+          {searchState === "loading" && (
+            <Paper variant="outlined" className="search-state-card">
+              <CircularProgress size={18} />
+              <Typography className="search-state-text">正在搜索公开来源……</Typography>
+            </Paper>
+          )}
+
+          {searchState === "error" && (
+            <Alert severity="warning" variant="outlined" className="search-error">
+              {searchError}
+            </Alert>
+          )}
+
+          {searchState === "success" && searchResults.length === 0 && (
+            <Paper variant="outlined" className="search-state-card">
+              <Typography className="search-state-text">没有找到候选来源。可以调整描述或放宽来源范围再试。</Typography>
+            </Paper>
+          )}
+
+          {searchState === "success" && searchResults.length > 0 && (
+            <Box>
+              <Typography className="search-meta">
+                {searchMeta?.provider ?? "Search"} · {searchMeta?.searchTimeMs ?? "—"} ms · 摘要尚未核验
+              </Typography>
+              {searchMeta?.notices.map((notice, index) => (
+                <Alert key={"notice-" + index} severity="info" variant="outlined" className="search-error">{notice}</Alert>
+              ))}
+              {searchMeta?.warnings.map((warning, index) => (
+                <Alert key={"warning-" + index} severity="warning" variant="outlined" className="search-error">{warning}</Alert>
+              ))}
+              <Stack spacing={1}>
+                {searchResults.map((result) => {
+                  const href = safeWebUrl(result.url);
+                  return (
+                    <Paper key={result.providerResultId} variant="outlined" className="search-result-card">
+                      <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", mb: 0.7 }}>
+                        <Typography className="search-result-rank">来源 {result.rank}</Typography>
+                        <Typography className="search-result-date">
+                          {result.publishedAt ? "日期（未核验） " + result.publishedAt : "日期未知"}
+                        </Typography>
+                      </Stack>
+                      {href ? (
+                        <Typography
+                          component="a"
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="search-result-link"
+                        >
+                          {result.title ?? result.url}
+                        </Typography>
+                      ) : (
+                        <Typography className="search-result-link">{result.title ?? "无法打开的来源链接"}</Typography>
+                      )}
+                      {result.highlights.length > 0 ? result.highlights.slice(0, 2).map((highlight, index) => (
+                        <Typography key={index} className="search-result-snippet">{highlight}</Typography>
+                      )) : (
+                        <Typography className="search-result-snippet">该结果没有返回摘要。</Typography>
+                      )}
+                      <Typography className="search-result-footnote">搜索摘要 · 尚未获取并核验原文</Typography>
+                    </Paper>
+                  );
+                })}
+              </Stack>
+            </Box>
+          )}
+
+          {searchState === "idle" && (
+            <Stack spacing={0.8}>
+              {sourceGroups.map((source) => (
+                <Paper
+                  key={source.title}
+                  variant="outlined"
+                  className="source-row"
+                  onClick={() => onConnect(source.title)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") onConnect(source.title);
+                  }}
+                >
+                  <Box className="source-icon">{source.icon}</Box>
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography className="source-title">{source.title}</Typography>
+                    <Typography className="source-description">{source.detail}</Typography>
+                  </Box>
+                  <ChevronRightRounded sx={{ color: "text.disabled", fontSize: 19 }} />
+                </Paper>
+              ))}
+            </Stack>
+          )}
+
           <Button
             fullWidth
             variant="outlined"
@@ -261,9 +387,9 @@ function SourcePanel({ onConnect }: { onConnect: (title: string) => void }) {
             连接信息源
           </Button>
           <Box className="prototype-note">
-            <Typography className="prototype-note-title">来源状态</Typography>
+            <Typography className="prototype-note-title">来源与证据</Typography>
             <Typography className="prototype-note-text">
-              当前没有连接外部账号或真实信息源。后续支持公开网页与用户授权的登录态来源。
+              搜索摘要只用于发现候选页面，不等于已核验的证据。重要结论仍需获取原文并检查具体出处。
             </Typography>
           </Box>
         </Box>
@@ -362,6 +488,11 @@ export default function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [mobileSourcesOpen, setMobileSourcesOpen] = useState(false);
   const [sourcesVisible, setSourcesVisible] = useState(true);
+  const [contextTab, setContextTab] = useState<ContextTab>("sources");
+  const [searchState, setSearchState] = useState<SearchState>("idle");
+  const [searchResults, setSearchResults] = useState<SearchProviderResult[]>([]);
+  const [searchError, setSearchError] = useState("");
+  const [searchMeta, setSearchMeta] = useState<SearchMeta | null>(null);
   const [activeNav, setActiveNav] = useState("workspace");
   const [composer, setComposer] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -388,6 +519,11 @@ export default function App() {
     setComposer("");
     setActiveNav("workspace");
     setMobileNavOpen(false);
+    setSearchState("idle");
+    setSearchResults([]);
+    setSearchError("");
+    setSearchMeta(null);
+    setContextTab("sources");
   };
 
   const sendMessage = () => {
@@ -405,6 +541,74 @@ export default function App() {
     ]);
     setComposer("");
     setToastOpen(true);
+  };
+
+  const searchPublicSources = async () => {
+    const query = composer.trim();
+    if (!query || searchState === "loading") return;
+    const now = Date.now();
+    const assistantId = now + 1;
+    setMessages((current) => [
+      ...current,
+      { id: now, role: "user", content: query },
+      { id: assistantId, role: "assistant", content: "正在搜索公开来源……" },
+    ]);
+    setComposer("");
+    setSearchState("loading");
+    setSearchResults([]);
+    setSearchError("");
+    setSearchMeta(null);
+    setContextTab("sources");
+    setSourcesVisible(true);
+    if (isMobile) setMobileSourcesOpen(true);
+
+    try {
+      const response = await fetch("/api/search", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          query,
+          objective: "Find relevant public primary-source pages. Prefer official universities, laboratories, employers and organizers. Return source pages and supporting snippets, not a synthesized answer.",
+          limit: 8,
+        }),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message = response.status === 503
+          ? "搜索服务尚未配置。请在本机 .env 设置 EXA_API_KEY，并重启 API 服务。"
+          : response.status === 502
+            ? "搜索服务暂时不可用，请稍后重试。"
+            : "搜索请求未完成。";
+        throw new Error(message);
+      }
+      if (!isSearchProviderResponse(payload)) {
+        throw new Error("搜索服务返回了无法识别的结果格式。");
+      }
+      const result = payload;
+      setSearchResults(result.results);
+      setSearchMeta({
+        provider: result.provider,
+        searchTimeMs: result.searchTimeMs,
+        warnings: result.warnings,
+        notices: result.notices,
+      });
+      setSearchState("success");
+      setMessages((current) => current.map((message) => message.id === assistantId
+        ? {
+            ...message,
+            content: result.results.length
+              ? "搜索完成，找到 " + result.results.length + " 条候选来源。右侧展示的是检索摘要，尚未核验原文。"
+              : "搜索没有返回候选来源。可以调整描述或放宽来源范围再试。",
+          }
+        : message));
+    } catch (error) {
+      const message = error instanceof TypeError
+        ? "本地 API 尚未连接。请在另一个终端运行 bun run server:dev。"
+        : error instanceof Error ? error.message : "搜索请求未完成。";
+      setSearchState("error");
+      setSearchError(message);
+      setMessages((current) => current.map((item) => item.id === assistantId ? { ...item, content: message } : item));
+    }
   };
 
   const fillPrompt = (prompt: string) => {
@@ -534,6 +738,20 @@ export default function App() {
                           className="composer-action-chip"
                         />
                       </Tooltip>
+                      <Tooltip title="检索语句会发送给外部搜索服务；请勿包含个人敏感信息。">
+                        <span>
+                          <Button
+                            size="small"
+                            startIcon={<SearchRounded />}
+                            disabled={!composer.trim() || searchState === "loading"}
+                            onClick={searchPublicSources}
+                            className="composer-action-button"
+                            aria-label="搜索公开来源"
+                          >
+                            搜索公开来源
+                          </Button>
+                        </span>
+                      </Tooltip>
                     </Stack>
                     <Tooltip title="发送">
                       <span>
@@ -550,6 +768,7 @@ export default function App() {
                     </Tooltip>
                   </Stack>
                 </Paper>
+                <Typography className="search-privacy-note">公开来源搜索会将检索语句发送给外部搜索服务，请勿包含个人敏感信息。</Typography>
 
                 <Stack direction="row" className="suggestion-heading" sx={{ alignItems: "center", justifyContent: "space-between" }}>
                   <Typography className="suggestion-title">可以从这些方向开始</Typography>
@@ -620,7 +839,14 @@ export default function App() {
                     }}
                     slotProps={{ input: { disableUnderline: true } }}
                   />
-                  <Stack direction="row" sx={{ mt: 1, justifyContent: "flex-end" }}>
+                  <Stack direction="row" sx={{ mt: 1, alignItems: "center", justifyContent: "space-between" }}>
+                    <Tooltip title="检索语句会发送给外部搜索服务；请勿包含个人敏感信息。">
+                      <span>
+                        <Button size="small" startIcon={<SearchRounded />} disabled={!composer.trim() || searchState === "loading"} onClick={searchPublicSources}>
+                          搜索公开来源
+                        </Button>
+                      </span>
+                    </Tooltip>
                     <IconButton color="primary" disabled={!composer.trim()} onClick={sendMessage} className="send-button" aria-label="发送消息">
                       <ArrowUpwardRounded />
                     </IconButton>
@@ -637,7 +863,15 @@ export default function App() {
 
           {!isMobile && sourcesVisible && (
             <Box component="aside" className="right-column">
-              <SourcePanel onConnect={setSourceDialog} />
+              <SourcePanel
+                onConnect={setSourceDialog}
+                tab={contextTab}
+                onTabChange={setContextTab}
+                searchState={searchState}
+                searchResults={searchResults}
+                searchError={searchError}
+                searchMeta={searchMeta}
+              />
             </Box>
           )}
         </Box>
@@ -654,7 +888,15 @@ export default function App() {
             <CloseRounded />
           </IconButton>
         </Stack>
-        <SourcePanel onConnect={(title) => { setMobileSourcesOpen(false); setSourceDialog(title); }} />
+        <SourcePanel
+          onConnect={(title) => { setMobileSourcesOpen(false); setSourceDialog(title); }}
+          tab={contextTab}
+          onTabChange={setContextTab}
+          searchState={searchState}
+          searchResults={searchResults}
+          searchError={searchError}
+          searchMeta={searchMeta}
+        />
       </Drawer>
 
       <Dialog open={Boolean(sourceDialog)} onClose={() => setSourceDialog("")} maxWidth="xs" fullWidth>

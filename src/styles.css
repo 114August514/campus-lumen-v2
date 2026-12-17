@@ -745,3 +745,82 @@ button, input, textarea {
   border-radius: 12px !important;
   border-color: #e5eaf0 !important;
 }
+
+.search-state-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border-color: #e3e9ef !important;
+  border-radius: 13px !important;
+  color: #71808e;
+}
+.search-state-text {
+  color: #778694;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.search-error {
+  margin-bottom: 12px;
+  border-radius: 12px !important;
+  font-size: 11px;
+}
+.search-meta {
+  color: #8a96a1;
+  font-size: 9px;
+  margin-bottom: 9px;
+}
+.search-result-card {
+  padding: 12px 13px;
+  border-color: #e3e9ef !important;
+  border-radius: 13px !important;
+  overflow-wrap: anywhere;
+}
+.search-result-rank,
+.search-result-date {
+  color: #8b97a2;
+  font-size: 9px;
+}
+.search-result-link {
+  display: block;
+  color: #3d6284;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.55;
+  text-decoration: none;
+}
+.search-result-link:hover {
+  text-decoration: underline;
+}
+.search-result-snippet {
+  color: #6e7c89;
+  font-size: 10px;
+  line-height: 1.65;
+  margin-top: 7px;
+}
+.search-result-footnote {
+  color: #9aa4ad;
+  font-size: 9px;
+  margin-top: 8px;
+}
+
+
+.composer-action-button {
+  min-height: 28px !important;
+  padding: 3px 10px !important;
+  border-radius: 9px !important;
+  border: 1px solid #e7ecf1 !important;
+  background: #f7f9fb !important;
+  color: #667685 !important;
+  font-size: 10px !important;
+}
+.composer-action-button .MuiButton-startIcon {
+  margin-right: 5px;
+  color: #71889c;
+}
+.search-privacy-note {
+  color: #9aa4ad;
+  font-size: 9px !important;
+  line-height: 1.5 !important;
+  margin: 8px 2px 0 !important;
+}

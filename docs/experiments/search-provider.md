@@ -41,7 +41,7 @@ The smoke experiment runs four fixed task types: research, internship, competiti
 
 - The ChatGPT-connected Exa search integration found official USTC 2027 research/training pages with Chinese queries. This is a useful index-quality signal, not a local project API test.
 - No Exa/Tavily/Brave/Firecrawl API key is configured on the project machine. The local adapter has only been tested with deterministic mocked responses.
-- The adapter tests validate mapping, filtering, cancellation and metadata. They do not establish recall, ranking quality, freshness or primary-source coverage.
+- The adapter tests validate mapping, filtering, cancellation and metadata. The UI now exposes an explicit public-source search action and labels returned highlights as unverified discovery snippets. It does not automatically search on every chat message. They do not establish recall, ranking quality, freshness or primary-source coverage.
 - Search highlights and provider scores must never be treated as verified facts or eligibility decisions.
 - The local keyword matcher remains a diagnostic baseline only; it is not the intended product search strategy.
 

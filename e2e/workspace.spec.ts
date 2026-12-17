@@ -67,3 +67,60 @@ test("workspace context switches between sources, requirements and artifacts", a
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("heading", { name: "创建：机会对比表" })).toBeVisible();
 });
+
+test("search results are displayed as unverified discovery snippets", async ({ page }) => {
+  await page.route("**/api/search", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      provider: "exa",
+      requestId: "e2e-request",
+      searchTimeMs: 48,
+      resolvedSearchType: "neural",
+      costUsd: 0.007,
+      warnings: [],
+      notices: [],
+      results: [{
+        rank: 1,
+        providerResultId: "exa-e2e-1",
+        url: "https://env.ustc.edu.cn/notice",
+        title: "USTC official research notice",
+        publishedAt: "2026-12-01",
+        author: "USTC",
+        providerScore: 0.87,
+        highlights: ["Undergraduate students may apply for the summer research program."],
+      }],
+    }),
+  }));
+  await page.goto("/");
+  await page.getByPlaceholder(/例如：我想找/).fill("2027 USTC undergraduate summer research");
+  await page.getByRole("button", { name: "搜索公开来源" }).click();
+  await expect(page.getByText(/搜索完成，找到 1 条候选来源/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "USTC official research notice" })).toBeVisible();
+  await expect(page.getByText("搜索摘要 · 尚未获取并核验原文")).toBeVisible();
+});
+
+test("search provider configuration failure is visible and does not invent results", async ({ page }) => {
+  await page.route("**/api/search", (route) => route.fulfill({
+    status: 503,
+    contentType: "application/json",
+    body: JSON.stringify({ error: "Search provider is not configured" }),
+  }));
+  await page.goto("/");
+  await page.getByPlaceholder(/例如：我想找/).fill("2027 USTC undergraduate summer research");
+  await page.getByRole("button", { name: "搜索公开来源" }).click();
+  await expect(page.getByText(/搜索服务尚未配置/).first()).toBeVisible();
+  await expect(page.locator(".search-result-card")).toHaveCount(0);
+});
+
+test("live local API exposes missing provider configuration instead of fabricated results", async ({ page }) => {
+  const healthResponse = await page.request.get("/api/health");
+  expect(healthResponse.ok()).toBeTruthy();
+  const health = await healthResponse.json() as { searchProvider: string | null };
+  test.skip(health.searchProvider !== null, "A live search provider is configured; mocked provider tests cover this UI state.");
+  await page.goto("/");
+  await page.getByPlaceholder(/例如：我想找/).fill("2027 USTC undergraduate summer research");
+  await page.getByRole("button", { name: "搜索公开来源" }).click();
+  await expect(page.getByText(/搜索服务尚未配置/).first()).toBeVisible();
+  await expect(page.locator(".search-result-card")).toHaveCount(0);
+});
