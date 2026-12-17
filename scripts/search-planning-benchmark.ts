@@ -54,8 +54,8 @@ for(const scenario of chosen){
   direct,expanded,
   comparison:compareSearchRuns(direct,expanded),
   manualReview:{
-   direct:direct.results.map(result=>({url:result.url,title:result.title,primarySource:null,relevant:null,notes:""})),
-   expanded:expanded.results.map(result=>({url:result.url,title:result.title,primarySource:null,relevant:null,notes:""})),
+   direct:direct.results.map(result=>({url:result.url,title:result.title,primarySource:null,relevant:null,freshness:null,duplicateOf:null,notes:""})),
+   expanded:expanded.results.map(result=>({url:result.url,title:result.title,primarySource:null,relevant:null,freshness:null,duplicateOf:null,notes:""})),
   },
  });
  console.log(scenario.id+": direct="+direct.results.length+", expanded="+expanded.results.length+

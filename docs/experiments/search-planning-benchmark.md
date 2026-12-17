@@ -48,6 +48,7 @@ For every direct and expanded result, fill:
 - relevant: yes / no / uncertain
 - primarySource: yes / no / uncertain
 - freshness: current / stale / unknown
+- duplicateOf: another result URL if both pages describe the same opportunity
 - notes: why it is or is not useful for the stated scenario
 
 Prefer official USTC departments/labs, organizers, employers and primary
