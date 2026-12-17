@@ -136,12 +136,14 @@ No synthetic cross-query relevance score is produced.
 
 The UI shows the actual queries, purposes, query-match count and external search
 cost (excluding model-planning cost). Search remains an explicit user action.
-The local VLab tunnel exposes the current Qoder model list, but chat completions
-return HTTP 401 with the placeholder credential; the project has no .env or
-authorized model token configured. Planner and provider behavior therefore have
-fixture coverage only. Search-quality and
-cost benefits must be measured on representative Chinese USTC tasks before
-depending on model expansion.
+The local VLab tunnel exposes Qoder models through an OpenAI-compatible endpoint.
+On the current development machine, `/v1/models` and `/v1/chat/completions` both
+returned HTTP 200 for `Qwen3.8-Flash`; `bun run experiment:model-runtime` also
+passed against that gateway (three quote-attached proposals with exact offsets
+and one completed tool call). The model endpoint is configured in the local,
+git-ignored `.env`. Keep `CAMPUS_LUMEN_SEARCH_PLANNER=0` until the paired USTC
+search benchmark is manually adjudicated and original-query coverage is protected. The Qoder CLI's keyless Exa MCP integration is separate
+from this app's `exa-js` adapter, which still requires `EXA_API_KEY`.
 
 ## Search planning benchmark
 

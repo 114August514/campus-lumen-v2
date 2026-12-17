@@ -79,5 +79,38 @@ primary source in four of the six scenarios, no material loss of critical
 sources, and a cost/latency increase that is acceptable for the user task.
 This threshold is a project acceptance rule, not a statistical guarantee.
 
-Until a valid VLab model credential and Exa key are configured and the report
-has been adjudicated, CAMPUS_LUMEN_SEARCH_PLANNER remains disabled by default.
+Until the report has been manually adjudicated and original-query coverage is
+protected, CAMPUS_LUMEN_SEARCH_PLANNER remains disabled by default.
+
+
+## Live provider validation (2026-12-17)
+
+### Credential and adapter smoke tests
+
+- The local EXA_API_KEY was detected without printing or exposing its value.
+- `bun run experiment:exa-search`: four real search scenarios completed, eight results per scenario, provider-reported cost USD 0.028.
+- `bun run experiment:exa-content`: four selected public pages returned non-empty text, zero unreturned URLs, provider-reported cost USD 0.004.
+- Qwen3.8-Flash through the local VLab OpenAI-compatible endpoint passed the existing model-runtime experiment. The paired benchmark also successfully used it to produce six search plans.
+- Qoder CLI's Exa MCP integration is independent of the application's direct Exa API key and remains configured separately.
+
+### Date-aware paired run
+
+The six scenarios were rerun with 2027 in the opportunity queries (and a recent-listing query for housing). Model: Qwen3.8-Flash. Report: `/tmp/campus-lumen-search-planning-2027-2026-12-17.json`.
+
+| Measure | Direct | Model-expanded |
+|---|---:|---:|
+| Exa requests | 6 | 18 |
+| Provider-reported Exa cost | $0.042 | $0.126 |
+| Returned URLs | 30 | 26 |
+| Search time summed across scenarios | 8.3 s | 15.8 s |
+| Model planning time | — | 64.2 s total / 10.7 s average |
+
+Across the six paired scenarios, 16 URLs overlapped, expansion added 10 URLs, and 14 direct-only URLs were absent from the expanded result sets. Internship discovery added no new URL and returned only two results versus five for direct search. Other scenarios surfaced additional pages, including 2027 university competition notices, a USTC summer-research listing/profile, a FuSEP page whose current body references 2027, and USTC/Hefei housing resources. Some additions were older or peripheral (for example, OSPP 2026), so the added-URL count must not be interpreted as a relevance or quality gain.
+
+The runner's manual-review fields remain unfilled. This run is operational evidence, not a completed relevance/authority/freshness adjudication. The VLab gateway does not expose model-planning cost, so that cost is excluded.
+
+### Implementation finding
+
+The current discovery implementation divides the requested result limit evenly across all planned queries. With a limit of five and three queries, each query receives only two results. Consequently, model expansion can omit direct-query results that would have appeared in the five-result direct run. This is visible in the 14 direct-only URLs.
+
+Before enabling expansion, revise the result contract so the original query's coverage is preserved and complementary results are presented as a separate supplemental set (or otherwise allocated without silently sacrificing the baseline). Then manually adjudicate the six scenarios and reassess the latency/cost trade-off. The feature flag remains off.

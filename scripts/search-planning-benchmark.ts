@@ -9,23 +9,23 @@ import type { Requirement } from "../src/domain";
 
 type Scenario={id:string;query:string;confirmedRequirements:Requirement[]};
 const scenarios:Scenario[]=[
- {id:"ustc-summer-research",query:"中国科学技术大学 本科生 暑期科研 招募 官方通知",confirmedRequirements:[
+ {id:"ustc-summer-research",query:"中国科学技术大学 2027 本科生 暑期科研 招募 官方通知",confirmedRequirements:[
   {id:"r1",description:"项目允许本科生申请",importance:"hard",origin:"user"},
   {id:"r2",description:"优先学校实验室或导师发布",importance:"soft",origin:"user"},
  ]},
- {id:"ustc-internship",query:"中国科学技术大学 学生 暑期实习 科研实习 官方招聘",confirmedRequirements:[
+ {id:"ustc-internship",query:"中国科学技术大学 2027 学生 暑期实习 科研实习 官方招聘",confirmedRequirements:[
   {id:"r1",description:"面向在校学生",importance:"hard",origin:"user"},
  ]},
- {id:"student-competition",query:"中国大学生创新竞赛 本科生 报名 官方通知",confirmedRequirements:[
+ {id:"student-competition",query:"2027 中国大学生创新竞赛 本科生 报名 官方通知",confirmedRequirements:[
   {id:"r1",description:"允许本科生参赛",importance:"hard",origin:"user"},
  ]},
- {id:"open-source-program",query:"大学生开源软件项目 学生参与 官方招募",confirmedRequirements:[
+ {id:"open-source-program",query:"2027 大学生开源软件项目 学生参与 官方招募",confirmedRequirements:[
   {id:"r1",description:"适合学生参与",importance:"soft",origin:"user"},
  ]},
- {id:"course-training",query:"中国科学技术大学 暑期课程 培训项目 官方报名",confirmedRequirements:[
+ {id:"course-training",query:"中国科学技术大学 2027 暑期课程 培训项目 官方报名",confirmedRequirements:[
   {id:"r1",description:"面向本科生",importance:"soft",origin:"user"},
  ]},
- {id:"campus-housing",query:"中国科学技术大学 校外学生租房 房源 信息",confirmedRequirements:[
+ {id:"campus-housing",query:"中国科学技术大学 周边 近期 校外学生租房 房源 信息",confirmedRequirements:[
   {id:"r1",description:"住宿是否提供尚不确定",importance:"unresolved",origin:"user"},
  ]},
 ];
@@ -44,7 +44,7 @@ const output=[];
 for(const scenario of chosen){
  const request={query:scenario.query,confirmedRequirements:scenario.confirmedRequirements,limit:5,timeoutMs:15_000};
  const planningStarted=Date.now();
- const plan=await planSearchQueries(model,scenario);
+ const plan=await planSearchQueries(model,{query:scenario.query,confirmedRequirements:scenario.confirmedRequirements});
  const plannerMs=Date.now()-planningStarted;
  const direct=await discoverPublicSources({request,provider});
  const expanded=await discoverPublicSources({request,provider,planner:async()=>plan});

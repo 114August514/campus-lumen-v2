@@ -6,6 +6,14 @@ Use the Vercel AI SDK as the application-facing TypeScript model interface. Use 
 
 Use OMP as the developer coding harness when it helps. OMP is not the Campus Lumen application runtime. Codex CLI remains an alternative to compare; do not embed a coding-agent CLI in the production service.
 
+## Qoder integration boundary (2026-12-17)
+
+- Qoder CN CLI is an Agent runtime, not itself an OpenAI-compatible model endpoint. The official Qoder Agent SDK drives that runtime over a local JSONL process protocol and exposes planning, tool execution, permissions, sessions and events. It is not a drop-in Vercel AI SDK `LanguageModel`.
+- For Campus Lumen's existing `LanguageModel` interface, use the VLab OpenAI-compatible gateway and select a model ID exposed by that gateway. The local development machine has verified `/v1/models` and `/v1/chat/completions` with `Qwen3.8-Flash`; the existing model-runtime smoke test also passed against it.
+- Keep the Agent SDK as a separate future integration option only if a product workflow explicitly needs Qoder's full Agent Harness. Do not embed the coding-agent runtime merely to access a model that is already reachable through VLab.
+- Exa is a search/content provider, not a model provider. Exa MCP is configured for Qoder CLI's public-web search and fetch tools; Campus Lumen's direct `exa-js` adapter remains a separate integration requiring `EXA_API_KEY`.
+- The local Exa direct API credential was subsequently configured in the git-ignored `.env`; the real search smoke test completed four scenarios (eight results each), and the content smoke test returned four non-empty documents. The paired six-scenario Qwen3.8-Flash + Exa run is recorded in `docs/experiments/search-planning-benchmark.md`.
+
 ## Local configuration
 
 The endpoint and credentials are supplied only through environment variables:
