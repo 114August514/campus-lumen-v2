@@ -1,5 +1,6 @@
 // Server-side only: never import this module into browser code; EXA_API_KEY must stay on the server.
 import Exa from "exa-js";
+import { providerEndpoint } from "../server/provider-endpoint";
 import type { SearchProviderResponse, SearchRequest, SearchProvider } from "./types";
 import { SearchRequestSchema } from "./types";
 
@@ -43,9 +44,9 @@ export class ExaSearchProvider implements SearchProvider {
   readonly name = "exa";
   private readonly client: ExaSearchClient;
 
-  constructor(apiKey: string, client?: ExaSearchClient) {
+  constructor(apiKey: string, client?: ExaSearchClient, baseURL?: string) {
     if (!apiKey.trim()) throw new Error("EXA_API_KEY must be configured");
-    this.client = client ?? new Exa(apiKey, undefined, { timeout: 15_000, warnings: "silent" });
+    this.client = client ?? new Exa(apiKey, baseURL ? providerEndpoint(baseURL) : undefined, { timeout: 15_000, warnings: "silent" });
   }
 
   async search(request: SearchRequest): Promise<SearchProviderResponse> {
@@ -90,5 +91,5 @@ export class ExaSearchProvider implements SearchProvider {
 export function exaSearchProviderFromEnv(env: NodeJS.ProcessEnv = process.env): ExaSearchProvider {
   const apiKey = env.EXA_API_KEY?.trim();
   if (!apiKey) throw new Error("EXA_API_KEY is not configured");
-  return new ExaSearchProvider(apiKey);
+  return new ExaSearchProvider(apiKey, undefined, env.EXA_BASE_URL?.trim() || undefined);
 }

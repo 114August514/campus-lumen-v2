@@ -46,6 +46,7 @@ import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import SourceOutlined from "@mui/icons-material/SourceOutlined";
 import TuneRounded from "@mui/icons-material/TuneRounded";
 import WorkspacesOutlined from "@mui/icons-material/WorkspacesOutlined";
+import { RequirementPanel, useRequirementWorkspace, type RequirementWorkspace } from "./RequirementWorkspace";
 import { LocalSources, SourceAnalysisDialog, type SelectedSource } from "./SourceAnalysis";
 import type { SearchProviderResponse, SearchProviderResult } from "./search/types";
 
@@ -127,6 +128,7 @@ function Sidebar({
         startIcon={<AddRounded />}
         onClick={onNewConversation}
         className="new-chat-button"
+        aria-label="新建对话"
       >
         新建对话
       </Button>
@@ -243,6 +245,7 @@ function SourcePanel({
   searchResults,
   searchError,
   searchMeta,
+  requirements,
 }: {
   onConnect: (title: string) => void;
   onSelect: (source: SelectedSource) => void;
@@ -252,6 +255,7 @@ function SourcePanel({
   searchResults: SearchProviderResult[];
   searchError: string;
   searchMeta: SearchMeta | null;
+  requirements: RequirementWorkspace;
 }) {
   return (
     <Box className="source-panel">
@@ -400,37 +404,7 @@ function SourcePanel({
         </Box>
       )}
 
-      {tab === "requirements" && (
-        <Box>
-          <Typography className="panel-section-title" sx={{ mb: 1.1 }}>需求结构</Typography>
-          <Stack spacing={1}>
-            <Paper variant="outlined" className="requirement-card">
-              <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
-                <Typography className="requirement-title">硬性条件</Typography>
-                <Chip size="small" label="待确认" className="status-chip" />
-              </Stack>
-              <Typography className="requirement-description">只有明确表达并经用户确认的条件，才可能用于排除。</Typography>
-            </Paper>
-            <Paper variant="outlined" className="requirement-card">
-              <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
-                <Typography className="requirement-title">软性偏好</Typography>
-                <Chip size="small" label="待了解" className="status-chip" />
-              </Stack>
-              <Typography className="requirement-description">用于调整排序，不会自动升级成硬性限制。</Typography>
-            </Paper>
-            <Paper variant="outlined" className="requirement-card">
-              <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
-                <Typography className="requirement-title">未知与冲突</Typography>
-                <Chip size="small" label="单独保留" className="status-chip" />
-              </Stack>
-              <Typography className="requirement-description">缺失或矛盾的信息不会被强行解释成确定结论。</Typography>
-            </Paper>
-          </Stack>
-          <Button fullWidth variant="outlined" onClick={() => onConnect("需求与约束")} className="connect-source-button">
-            查看需求结构
-          </Button>
-        </Box>
-      )}
+      {tab === "requirements" && <RequirementPanel workspace={requirements} />}
 
       {tab === "artifacts" && (
         <Box>
@@ -500,6 +474,7 @@ export default function App() {
   const [searchMeta, setSearchMeta] = useState<SearchMeta | null>(null);
   const [activeNav, setActiveNav] = useState("workspace");
   const [composer, setComposer] = useState("");
+  const requirements = useRequirementWorkspace();
   const [messages, setMessages] = useState<Message[]>([]);
   const [sourceDialog, setSourceDialog] = useState("");
   const [selectedSource, setSelectedSource] = useState<SelectedSource | null>(null);
@@ -521,6 +496,7 @@ export default function App() {
   };
 
   const newConversation = () => {
+    requirements.reset();
     setSelectedSource(null);
     setMessages([]);
     setComposer("");
@@ -531,6 +507,13 @@ export default function App() {
     setSearchError("");
     setSearchMeta(null);
     setContextTab("sources");
+  };
+
+  const openRequirements = () => {
+    if (composer.trim()) requirements.editText(composer.trim());
+    setContextTab("requirements");
+    setSourcesVisible(true);
+    if (isMobile) setMobileSourcesOpen(true);
   };
 
   const sendMessage = () => {
@@ -729,11 +712,12 @@ export default function App() {
                   />
                   <Stack direction="row" sx={{ mt: 1.5, alignItems: "center", justifyContent: "space-between" }}>
                     <Stack direction="row" spacing={0.8} useFlexGap sx={{ flexWrap: "wrap" }}>
-                      <Tooltip title="先通过简短问题明确目标与约束">
+                      <Tooltip title="先通过简短问题明确目标与约束" describeChild>
                         <Chip
                           icon={<AutoAwesomeRounded />}
                           label="帮我明确需求"
-                          onClick={() => fillPrompt("我还不确定具体想要什么，请先通过少量关键问题帮我明确目标和约束。")}
+                          aria-label="帮我明确需求"
+                          onClick={openRequirements}
                           className="composer-action-chip"
                         />
                       </Tooltip>
@@ -847,6 +831,7 @@ export default function App() {
                     slotProps={{ input: { disableUnderline: true } }}
                   />
                   <Stack direction="row" sx={{ mt: 1, alignItems: "center", justifyContent: "space-between" }}>
+                    <Button size="small" onClick={openRequirements}>帮我明确需求</Button>
                     <Tooltip title="检索语句会发送给外部搜索服务；请勿包含个人敏感信息。">
                       <span>
                         <Button size="small" startIcon={<SearchRounded />} disabled={!composer.trim() || searchState === "loading"} onClick={searchPublicSources}>
@@ -879,6 +864,7 @@ export default function App() {
                 searchResults={searchResults}
                 searchError={searchError}
                 searchMeta={searchMeta}
+                requirements={requirements}
               />
             </Box>
           )}
@@ -905,6 +891,7 @@ export default function App() {
           searchResults={searchResults}
           searchError={searchError}
           searchMeta={searchMeta}
+                requirements={requirements}
         />
       </Drawer>
 

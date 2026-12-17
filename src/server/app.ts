@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { IntentRequest, IntentProposal } from "../requirements";
+import type { IntentProposal as IntentProposalValue } from "../requirements";
 import { verifiesCapture } from "../acquisition";
 import { SearchRequestSchema, type SearchProvider } from "../search/types";
 import type { ContentProvider } from "../search/content-types";
@@ -19,6 +21,7 @@ export type AppDependencies = {
   sourceStore?: SourceStore;
   localSources?: Pick<FileSourceStore, "list" | "get">;
   sourceAnalyzer?: SourceAnalyzer;
+  intentAnalyzer?: (text: string, signal?: AbortSignal) => Promise<IntentProposalValue>;
 };
 
 export function createApp(dependencies: AppDependencies = {}) {
@@ -31,6 +34,20 @@ export function createApp(dependencies: AppDependencies = {}) {
     modelConfigured: Boolean(dependencies.sourceAnalyzer),
     sourceStoreConfigured: Boolean(dependencies.sourceStore),
   }));
+
+  app.post("/api/requirements/propose", async context => {
+    const body: unknown = await context.req.json().catch(() => null);
+    const parsed = IntentRequest.safeParse(body);
+    if (!parsed.success) return context.json({ error: "Invalid intent request" }, 400);
+    if (!dependencies.intentAnalyzer) return context.json({ error: "Model provider is not configured" }, 503);
+    try {
+      const proposal = IntentProposal.parse(await dependencies.intentAnalyzer(parsed.data.text, context.req.raw.signal));
+      // An injected analyzer must not promote any suggestion to a confirmed constraint.
+      if (proposal.suggestions.some(s => s.requirement.importance !== "unresolved" || s.requirement.origin !== "inferred"))
+        throw new Error("Unconfirmed requirement invariant");
+      return context.json(proposal);
+    } catch { return context.json({ error: "Intent proposal failed" }, 502); }
+  });
 
   app.post("/api/search", async (context) => {
     let body: unknown;

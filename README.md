@@ -46,3 +46,16 @@ No automatic eligibility decision is made. Model failures leave snapshots intact
 
 The local API is not a multi-user deployment. Only configure a directory of
 trusted public captures; do not point it at private or login-state documents.
+
+## Requirement clarification (Phase 1)
+
+The requirement tab accepts a goal description, optionally sends it to the configured
+model for unconfirmed suggestions and clarification questions, and allows manual
+conditions without a model. User confirmation is required before a suggestion becomes
+a hard condition or soft preference. This state is currently in memory; it does not
+yet drive candidate assessment or survive a reload.
+
+The search and content adapters both accept optional `EXA_BASE_URL` for a trusted
+Exa-compatible endpoint; it must implement both search and contents. Model endpoints
+use the existing OpenAI-compatible `CAMPUS_LUMEN_LLM_BASE_URL` configuration, including
+compatible AI gateways. Configure only authorized endpoints in the server environment.

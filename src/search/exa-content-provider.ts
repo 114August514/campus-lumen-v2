@@ -1,5 +1,6 @@
 // Server-side only: page text and EXA_API_KEY must never enter browser bundles.
 import Exa from "exa-js";
+import { providerEndpoint } from "../server/provider-endpoint";
 import type { ContentProvider, ContentProviderResponse, ContentRequest } from "./content-types";
 import { ContentRequestSchema } from "./content-types";
 
@@ -39,9 +40,9 @@ export class ExaContentProvider implements ContentProvider {
   readonly name = "exa";
   private readonly client: ExaContentsClient;
 
-  constructor(apiKey: string, client?: ExaContentsClient) {
+  constructor(apiKey: string, client?: ExaContentsClient, baseURL?: string) {
     if (!apiKey.trim()) throw new Error("EXA_API_KEY must be configured");
-    this.client = client ?? new Exa(apiKey, undefined, { timeout: 20_000, warnings: "silent" });
+    this.client = client ?? new Exa(apiKey, baseURL ? providerEndpoint(baseURL) : undefined, { timeout: 20_000, warnings: "silent" });
   }
 
   async getContents(request: ContentRequest): Promise<ContentProviderResponse> {
@@ -78,5 +79,5 @@ export class ExaContentProvider implements ContentProvider {
 export function exaContentProviderFromEnv(env: NodeJS.ProcessEnv = process.env): ExaContentProvider {
   const apiKey = env.EXA_API_KEY?.trim();
   if (!apiKey) throw new Error("EXA_API_KEY is not configured");
-  return new ExaContentProvider(apiKey);
+  return new ExaContentProvider(apiKey, undefined, env.EXA_BASE_URL?.trim() || undefined);
 }

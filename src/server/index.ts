@@ -2,6 +2,8 @@ import { createApp } from "./app";
 import { exaSearchProviderFromEnv } from "../search/exa-provider";
 import { exaContentProviderFromEnv } from "../search/exa-content-provider";
 import { configuredModel } from "../ai/provider";
+import { proposeIntent } from "../ai/requirements";
+import type { IntentProposal } from "../requirements";
 import { extractClaimProposals } from "../ai/extraction";
 import { FileSourceStore } from "./source-store";
 import type { SourceAnalyzer } from "./source-analysis";
@@ -15,8 +17,10 @@ const contentProvider = process.env.EXA_API_KEY?.trim()
 const sourceStore = new FileSourceStore();
 
 let sourceAnalyzer: SourceAnalyzer | undefined;
+let intentAnalyzer: ((text: string, signal?: AbortSignal) => Promise<IntentProposal>) | undefined;
 try {
   const { model } = configuredModel();
+  intentAnalyzer = (text, signal) => proposeIntent(model, text, signal);
   sourceAnalyzer = (source, subjectId, signal) =>
     extractClaimProposals({ model, source, subjectId, ...(signal ? { signal } : {}) });
 } catch {
@@ -29,6 +33,7 @@ const app = createApp({
   sourceStore,
   ...(process.env.CAMPUS_LUMEN_PUBLIC_SNAPSHOTS ? { localSources: new FileSourceStore(process.env.CAMPUS_LUMEN_PUBLIC_SNAPSHOTS) } : {}),
   ...(sourceAnalyzer ? { sourceAnalyzer } : {}),
+  ...(intentAnalyzer ? { intentAnalyzer } : {}),
 });
 const port = Number(process.env.PORT ?? 3001);
 const hostname = process.env.HOST ?? "127.0.0.1";

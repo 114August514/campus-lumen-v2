@@ -430,6 +430,12 @@ button, input, textarea {
 
 .right-column {
   min-width: 0;
+  align-self: start;
+  position: sticky;
+  top: 0;
+  max-height: calc(100dvh - 68px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   border-left: 1px solid #e7ebf0;
   padding: 27px 0 24px 23px;
 }

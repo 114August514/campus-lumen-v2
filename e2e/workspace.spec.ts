@@ -174,3 +174,103 @@ test("source context remains reachable at intermediate widths", async ({ page })
   await page.getByRole("button", { name: "切换信息源面板" }).click();
   await expect(page.getByRole("button", { name: "浏览本地公开资料" })).toBeVisible();
 });
+
+test("requirement suggestions remain unconfirmed until the user acts", async ({ page }) => {
+  await page.route("**/api/requirements/propose", route => route.fulfill({ json: {
+    goal: "比较科研机会",
+    suggestions: [{ requirement: { id: "suggestion-0", description: "七月完成", origin: "inferred", importance: "unresolved" }, suggestedImportance: "hard", userQuote: "必须七月完成" }],
+    questions: ["希望研究哪个方向？"],
+  } }));
+  await page.goto("/");
+  await page.getByPlaceholder(/例如：我想找/).fill("我想做科研，必须七月完成");
+  await page.getByRole("button", { name: "帮我明确需求" }).click();
+  const panel = page.locator(".source-panel");
+  await expect(panel.getByRole("textbox", { name: "你的目标与条件" })).toHaveValue("我想做科研，必须七月完成");
+  await panel.getByRole("button", { name: "生成需求建议" }).click();
+  await expect(panel.getByText("待确认 · 建议硬性条件")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "移除 七月完成" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "确认为硬性" }).click();
+  await expect(panel.getByRole("button", { name: "移除 七月完成" })).toBeVisible();
+  await panel.getByRole("textbox", { name: "希望研究哪个方向？" }).fill("机器学习");
+  await panel.getByRole("button", { name: "将回答补充到需求" }).click();
+  await expect(panel.getByRole("textbox", { name: "你的目标与条件" })).toHaveValue(/机器学习/);
+  await expect(panel.getByRole("button", { name: "移除 七月完成" })).toBeVisible();
+  await page.getByRole("button", { name: "新建对话" }).click();
+  await panel.getByRole("tab", { name: "需求" }).click();
+  await expect(panel.getByRole("button", { name: "移除 七月完成" })).toHaveCount(0);
+});
+
+test("manual conditions work without a model", async ({ page }) => {
+  await page.route("**/api/requirements/propose", route => route.fulfill({ status: 503, json: { error: "missing model" } }));
+  await page.goto("/");
+  const panel = page.locator(".source-panel");
+  await panel.getByRole("tab", { name: "需求" }).click();
+  await panel.getByRole("textbox", { name: "你的目标与条件" }).fill("比较实习");
+  await panel.getByRole("button", { name: "生成需求建议" }).click();
+  await expect(panel.getByText(/模型服务尚未配置/)).toBeVisible();
+  await panel.getByRole("textbox", { name: "手动添加条件" }).fill("远程优先");
+  await panel.getByRole("button", { name: "添加偏好" }).click();
+  await expect(panel.getByRole("button", { name: "移除 远程优先" })).toBeVisible();
+  await panel.getByRole("button", { name: "移除 远程优先" }).click();
+  await expect(panel.getByRole("button", { name: "移除 远程优先" })).toHaveCount(0);
+});
+
+test("cancelling or starting a new conversation discards a pending requirement response", async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const data = { goal: "迟到的模型结果", suggestions: [], questions: [] };
+  await page.route("**/api/requirements/propose", async route => {
+    await gate;
+    await route.fulfill({ json: data }).catch(() => {});
+  });
+  await page.goto("/");
+  const panel = page.locator(".source-panel");
+  await panel.getByRole("tab", { name: "需求" }).click();
+  await panel.getByRole("textbox", { name: "你的目标与条件" }).fill("比较竞赛");
+  await panel.getByRole("button", { name: "生成需求建议" }).click();
+  await panel.getByRole("button", { name: "取消需求理解" }).click();
+  await expect(panel.getByRole("button", { name: "生成需求建议" })).toBeEnabled();
+  await panel.getByRole("button", { name: "生成需求建议" }).click();
+  await page.getByRole("button", { name: "新建对话" }).click();
+  release();
+  await panel.getByRole("tab", { name: "需求" }).click();
+  await expect(panel.getByRole("textbox", { name: "你的目标与条件" })).toHaveValue("");
+  await expect(panel.getByText(data.goal)).toHaveCount(0);
+});
+
+test("mobile requirement entry remains usable without a model", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByPlaceholder(/例如：我想找/).fill("比较开源项目");
+  await page.getByRole("button", { name: "帮我明确需求" }).click();
+  const panel = page.locator(".source-panel");
+  await expect(panel.getByRole("textbox", { name: "你的目标与条件" })).toHaveValue("比较开源项目");
+  await panel.getByRole("textbox", { name: "手动添加条件" }).fill("允许初学者");
+  await panel.getByRole("button", { name: "添加硬性条件" }).click();
+  await expect(panel.getByRole("button", { name: "移除 允许初学者" })).toBeVisible();
+});
+
+test("long requirement results do not stretch the desktop workspace", async ({ page }) => {
+  const question = "你能接受的开始时间、结束时间、项目总时长、每周投入范围以及其他时间安排是什么？";
+  await page.route("**/api/requirements/propose", route => route.fulfill({ json: {
+    goal: "比较科研机会",
+    suggestions: Array.from({length: 12}, (_, i) => ({
+      requirement: { id: "s-" + i, description: "待确认的条件 " + i, origin: "inferred", importance: "unresolved" },
+      suggestedImportance: "unresolved", userQuote: null,
+    })),
+    questions: [question],
+  }}));
+  await page.goto("/");
+  const panel = page.locator(".source-panel");
+  await panel.getByRole("tab", {name: "需求"}).click();
+  await panel.getByRole("textbox", {name: "你的目标与条件"}).fill("比较科研机会");
+  await panel.getByRole("button", {name: "生成需求建议"}).click();
+  await expect(panel.getByText(question, {exact: true})).toBeVisible();
+  const geometry = await page.locator(".right-column").evaluate(el => ({
+    visible: el.clientHeight, content: el.scrollHeight, pageHeight: document.documentElement.scrollHeight, viewport: window.innerHeight,
+  }));
+  expect(geometry.content).toBeGreaterThan(geometry.visible);
+  expect(geometry.pageHeight).toBeLessThanOrEqual(geometry.viewport + 30);
+  await panel.getByRole("textbox", {name: question}).fill("每周十小时");
+  await expect(panel.getByRole("textbox", {name: question})).toHaveValue("每周十小时");
+});

@@ -1,6 +1,7 @@
 // Server-side only: model API credentials must never enter browser bundles.
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel } from "ai";
+import { providerEndpoint } from "../server/provider-endpoint";
 
 export interface ModelConfig {
   baseURL: string;
@@ -10,16 +11,11 @@ export interface ModelConfig {
 }
 
 export function createLanguageModel(config: ModelConfig): LanguageModel {
-  const url = new URL(config.baseURL);
-  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
-  if (url.username || url.password || url.hash || url.search ||
-      (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))) {
-    throw new Error("Model endpoint must use HTTPS or an HTTP loopback address");
-  }
+  const baseURL = providerEndpoint(config.baseURL);
   if (!config.modelId.trim()) throw new Error("Model id is required");
   const provider = createOpenAICompatible({
     name: "campusLumen",
-    baseURL: url.toString().replace(/\/$/u, ""),
+    baseURL,
     ...(config.apiKey ? { apiKey: config.apiKey } : {}),
     supportsStructuredOutputs: config.supportsStructuredOutputs ?? false,
   });
