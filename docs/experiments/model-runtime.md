@@ -42,7 +42,7 @@ Copy `.env.example` to `.env` and insert an authorized key locally. Never commit
 
 ## Preliminary model comparison (2026-12-17)
 
-A repeatable synthetic-fixture comparison is available as `bun run benchmark:models`. It uses the same extraction prompt and six Chinese fixtures (summer research, internship, competition, course, housing, scholarship) for each configured model. The default candidates are `Qwen4-Max`, `DeepSeek-V4-Pro`, and `Qwen3.8-Flash`. It records latency, exact source-offset validity, unanchored proposals, duplicate statements, and exact-substring coverage of predeclared gold quote fragments. Set `CAMPUS_LUMEN_BENCHMARK_MODELS`, `CAMPUS_LUMEN_BENCHMARK_SCENARIOS`, and `CAMPUS_LUMEN_BENCHMARK_OUTPUT` to narrow or redirect a run.
+A repeatable synthetic-fixture comparison is available as `bun run benchmark:models`. It uses the same extraction prompt and six Chinese fixtures (summer research, internship, competition, course, housing, scholarship) for each configured model. The default candidates are `Qwen4-Max`, `DeepSeek-V4-Pro`, and `Qwen3.8-Flash`. It records latency, exact source-offset validity, unanchored proposals, normalized exact-duplicate statements, and exact-substring coverage of predeclared gold quote fragments. Set `CAMPUS_LUMEN_BENCHMARK_MODELS`, `CAMPUS_LUMEN_BENCHMARK_SCENARIOS`, and `CAMPUS_LUMEN_BENCHMARK_OUTPUT` to narrow or redirect a run.
 
 ### First live run
 
@@ -52,7 +52,7 @@ A repeatable synthetic-fixture comparison is available as `bun run benchmark:mod
 | DeepSeek-V4-Pro | 2/6 | 14/14 (100% of successful fixtures) | 21.3 s | 4/6 timed out at 30 s |
 | Qwen3.8-Flash | 2/6 | 10/11 (90.9% of successful fixtures) | 19.8 s | 4/6 timed out at 30 s |
 
-A same-fixture competition recheck then returned 9/9 gold quote fragments for both Qwen3.8-Flash (23.5 s) and Qwen4-Max (9.6 s); DeepSeek-V4-Pro timed out again at 30 s. All successful outputs had exact source offsets and zero unanchored proposals.
+A same-fixture competition recheck then returned 9/9 gold quote fragments for both Qwen3.8-Flash (23.5 s) and Qwen4-Max (9.6 s); DeepSeek-V4-Pro timed out again at 30 s. All successful outputs had exact source offsets and zero unanchored proposals. On Qwen4-Max internship, the two exact-fragment misses were composite source phrases split into smaller atomic claims (three job-role claims and two schedule claims); manual inspection found the component facts represented, so the fragment metric is conservative in that case.
 
 **Preliminary decision:** Qwen4-Max is the strongest current primary-model candidate for extraction: it completed all six fixtures, had the lowest observed mean latency, and high gold-quote coverage. Keep Qwen3.8-Flash as the lightweight/backup candidate pending more runs. Do not select DeepSeek-V4-Pro as the default yet because repeated timeouts were observed. Do not change the application default solely from this run.
 
