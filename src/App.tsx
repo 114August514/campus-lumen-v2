@@ -6,6 +6,8 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Checkbox,
+  FormControlLabel,
   Dialog,
   DialogActions,
   DialogContent,
@@ -51,10 +53,19 @@ import { ComparisonPanel, ComparisonDialog, useComparison, type ComparisonWorksp
 import { RequirementPanel, useRequirementWorkspace, type RequirementWorkspace } from "./RequirementWorkspace";
 import { LocalSources, SourceAnalysisDialog, type SelectedSource } from "./SourceAnalysis";
 import type { SearchProviderResponse, SearchProviderResult } from "./search/types";
+import type { SourceAnalysisBatchResponse } from "./server/source-analysis-batch";
 
 type ContextTab = "sources" | "requirements" | "comparison" | "artifacts";
 type SearchState = "idle" | "loading" | "success" | "error";
 type SearchMeta = Pick<SearchProviderResponse, "provider" | "searchTimeMs" | "warnings" | "notices">;
+const batchStatusLabels: Record<SourceAnalysisBatchResponse["results"][number]["status"], string> = {
+  done:"已获取全文并完成提取",
+  "not-returned":"服务未返回正文",
+  "retrieval-failed":"全文获取失败",
+  "persistence-failed":"快照保存失败",
+  "extraction-failed":"快照已保存 · 模型提取失败",
+  cancelled:"已中断",
+};
 
 type Message = {
   id: number;
@@ -251,6 +262,13 @@ function SourcePanel({
   requirements,
   comparison,
   onRestoreWorkspace,
+  selectedSearchIds,
+  batchResults,
+  batchLoading,
+  batchError,
+  onToggleSearchResult,
+  onAnalyzeSelectedSources,
+  onCancelBatch,
 }: {
   onConnect: (title: string) => void;
   onSelect: (source: SelectedSource) => void;
@@ -263,6 +281,13 @@ function SourcePanel({
   requirements: RequirementWorkspace;
   comparison: ComparisonWorkspace;
   onRestoreWorkspace: (goal: string) => void;
+  selectedSearchIds: string[];
+  batchResults: SourceAnalysisBatchResponse["results"];
+  batchLoading: boolean;
+  batchError: string;
+  onToggleSearchResult: (id: string) => void;
+  onAnalyzeSelectedSources: () => void;
+  onCancelBatch: () => void;
 }) {
   return (
     <Box className="source-panel">
@@ -361,10 +386,62 @@ function SourcePanel({
                         <Typography className="search-result-snippet">该结果没有返回摘要。</Typography>
                       )}
                       <Typography className="search-result-footnote">搜索摘要 · 尚未获取并核验原文</Typography>
-                      {href?.startsWith("https://") && <Button size="small" onClick={() => onSelect({ kind: "search", source: result })}>分析此资料</Button>}
+                      {href?.startsWith("https://") && <Stack direction="row" sx={{alignItems:"center",justifyContent:"space-between",flexWrap:"wrap"}}>
+                        <FormControlLabel
+                          control={<Checkbox size="small" checked={selectedSearchIds.includes(result.providerResultId)}
+                            disabled={batchLoading || (!selectedSearchIds.includes(result.providerResultId) && selectedSearchIds.length >= 5)}
+                            onChange={() => onToggleSearchResult(result.providerResultId)} />}
+                          label="加入全文获取"
+                        />
+                        <Button size="small" onClick={() => onSelect({ kind: "search", source: result })}>单独查看</Button>
+                      </Stack>}
                     </Paper>
                   );
                 })}
+              </Stack>
+              <Stack spacing={1} sx={{mt:1.5}}>
+                <Typography variant="caption" color="text.secondary">
+                  选择 1–5 个来源后，统一获取全文、保存不可变快照并提取原文引用。选定正文会发送给已配置的模型；搜索摘要不会被当作证据。
+                </Typography>
+                {batchLoading
+                  ? <Button variant="outlined" onClick={onCancelBatch}>取消全文获取</Button>
+                  : <Button variant="contained" disabled={!selectedSearchIds.length} onClick={onAnalyzeSelectedSources}>
+                      获取全文并分析（{selectedSearchIds.length}/5）
+                    </Button>}
+                {batchError && <Alert severity="warning">{batchError}</Alert>}
+                {batchResults.length > 0 && <Stack spacing={1}>
+                  <Typography variant="subtitle2">本次获取结果</Typography>
+                  {batchResults.map((item,index) => <Paper key={item.url} variant="outlined" sx={{p:1.3}}>
+                    <Typography variant="body2" sx={{fontWeight:600}}>{item.title}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {batchStatusLabels[item.status]}
+                    </Typography>
+                    {item.source && <Typography variant="caption" color="text.secondary" sx={{display:"block",overflowWrap:"anywhere"}}>
+                      版本 {item.source.sourceVersionId.slice(0,16)}… · {item.source.contentCharacters} 字符
+                      {item.source.reportedPublishedAt ? " · 来源标注日期（未核验） " + item.source.reportedPublishedAt : ""}
+                    </Typography>}
+                    {item.extraction?.proposals.slice(0,3).map(proposal=><Box key={proposal.id} sx={{mt:1}}>
+                      <Typography variant="body2">{proposal.statement}</Typography>
+                      {proposal.evidence.slice(0,1).map(e=><Typography key={e.start} variant="caption" color="text.secondary" sx={{display:"block",borderLeft:2,borderColor:"primary.light",pl:1,mt:.4}}>
+                        “{e.quote}”
+                      </Typography>)}
+                      {!proposal.evidence.length && <Typography variant="caption" color="text.secondary">未定位到精确原文</Typography>}
+                    </Box>)}
+                    {item.extraction && <Typography variant="caption" color="text.secondary" sx={{display:"block",mt:.7}}>
+                      {item.extraction.textCoverage === "full" ? "已处理快照全文" : "仅处理部分文本"} · 引用位置已校验，语义仍待核验
+                    </Typography>}
+                    {item.status === "extraction-failed" && item.source && <Button size="small" sx={{mt:1}}
+                      onClick={() => onSelect({kind:"local",source:{
+                        versionId:item.source!.sourceVersionId,title:item.source!.title,url:item.source!.url,
+                        kind:"public-discovery",acquiredAt:item.source!.acquiredAt,characters:item.source!.contentCharacters,
+                      }})}>
+                      使用已保存快照重试提取
+                    </Button>}
+                  </Paper>)}
+                  {batchResults.some(item=>item.source) && <Button size="small" onClick={() => onTabChange("comparison")}>
+                    查看已保存候选并比较
+                  </Button>}
+                </Stack>}
               </Stack>
             </Box>
           )}
@@ -485,6 +562,11 @@ export default function App() {
   const [searchResults, setSearchResults] = useState<SearchProviderResult[]>([]);
   const [searchError, setSearchError] = useState("");
   const [searchMeta, setSearchMeta] = useState<SearchMeta | null>(null);
+  const [selectedSearchIds, setSelectedSearchIds] = useState<string[]>([]);
+  const [batchResults, setBatchResults] = useState<SourceAnalysisBatchResponse["results"]>([]);
+  const [batchLoading, setBatchLoading] = useState(false);
+  const [batchError, setBatchError] = useState("");
+  const activeBatch = useRef<AbortController | null>(null);
   const [activeNav, setActiveNav] = useState("workspace");
   const [composer, setComposer] = useState("");
   const requirements = useRequirementWorkspace();
@@ -496,7 +578,7 @@ export default function App() {
   const [toastOpen, setToastOpen] = useState(false);
   const composerRef = useRef<HTMLInputElement | null>(null);
   const activeSearch = useRef<AbortController | null>(null);
-  useEffect(() => () => activeSearch.current?.abort(), []);
+  useEffect(() => () => { activeSearch.current?.abort(); activeBatch.current?.abort(); }, []);
 
   const navigate = (value: string) => {
     setActiveNav(value);
@@ -513,7 +595,7 @@ export default function App() {
   };
 
   const newConversation = () => {
-    activeSearch.current?.abort();
+    activeSearch.current?.abort(); activeBatch.current?.abort(); setBatchLoading(false);
     requirements.reset();
     comparison.reset();
     setSelectedSource(null);
@@ -525,17 +607,19 @@ export default function App() {
     setSearchResults([]);
     setSearchError("");
     setSearchMeta(null);
+    setSelectedSearchIds([]); setBatchResults([]); setBatchError("");
     setContextTab("sources");
   };
 
   const restoreWorkspaceView = (goal: string) => {
-    activeSearch.current?.abort();
+    activeSearch.current?.abort(); activeBatch.current?.abort(); setBatchLoading(false);
     setSelectedSource(null);
     setSourceDialog("");
     setSearchState("idle");
     setSearchResults([]);
     setSearchError("");
     setSearchMeta(null);
+    setSelectedSearchIds([]); setBatchResults([]); setBatchError("");
     setMessages(goal ? [{id:Date.now(),role:"user",content:goal},{id:Date.now()+1,role:"assistant",task:true,content:"已恢复本地工作区。你可以查看已完成的比较，或继续未完成的候选评估。"}] : []);
     setComposer("");
     setActiveNav("workspace");
@@ -547,12 +631,13 @@ export default function App() {
   const startInformationTask = () => {
     const goal = composer.trim();
     if (!goal || goal.length > 8000 || requirements.loading || comparison.loading) return;
-    activeSearch.current?.abort();
+    activeSearch.current?.abort(); activeBatch.current?.abort(); setBatchLoading(false);
     // Explicit task start; do not submit a live web search containing personal constraints.
     requirements.reset();
     comparison.reset();
     setSelectedSource(null);
     setSearchState("idle"); setSearchResults([]); setSearchMeta(null); setSearchError("");
+    setSelectedSearchIds([]); setBatchResults([]); setBatchError("");
     setComposer("");
     setMessages([
       { id: Date.now(), role: "user", content: goal },
@@ -593,7 +678,7 @@ export default function App() {
   const searchPublicSources = async () => {
     const query = composer.trim();
     if (!query || searchState === "loading") return;
-    activeSearch.current?.abort();
+    activeSearch.current?.abort(); activeBatch.current?.abort(); setBatchLoading(false);
     const controller = new AbortController();
     activeSearch.current = controller;
     const now = Date.now();
@@ -608,6 +693,7 @@ export default function App() {
     setSearchResults([]);
     setSearchError("");
     setSearchMeta(null);
+    setSelectedSearchIds([]); setBatchResults([]); setBatchError("");
     setContextTab("sources");
     setSourcesVisible(true);
     if (isMobile) setMobileSourcesOpen(true);
@@ -660,6 +746,51 @@ export default function App() {
       setSearchState("error");
       setSearchError(message);
       setMessages((current) => current.map((item) => item.id === assistantId ? { ...item, content: message } : item));
+    }
+  };
+
+  const toggleSearchResult = (id: string) => {
+    setSelectedSearchIds(current => current.includes(id)
+      ? current.filter(value => value !== id)
+      : current.length < 5 ? [...current, id] : current);
+  };
+
+  const analyzeSelectedSources = async () => {
+    const selected = searchResults.filter(result => selectedSearchIds.includes(result.providerResultId));
+    if (!selected.length || selected.length > 5 || batchLoading) return;
+    activeBatch.current?.abort();
+    const controller = new AbortController();
+    activeBatch.current = controller;
+    setBatchLoading(true); setBatchError(""); setBatchResults([]);
+    try {
+      const response = await fetch("/api/sources/analyze-batch", {
+        method:"POST", signal:controller.signal,
+        headers:{"content-type":"application/json"},
+        body:JSON.stringify({sources:selected.map(source=>({
+          url:source.url,title:(source.title || source.url).slice(0,200),kind:"public-discovery",
+        }))}),
+      });
+      if (!response.ok) throw new Error(response.status === 503
+        ? "全文获取、快照存储或模型服务尚未配置。"
+        : "批量获取未完成，请检查来源或稍后重试。");
+      const payload = await response.json() as SourceAnalysisBatchResponse;
+      const statuses = new Set(["done","not-returned","retrieval-failed","persistence-failed","extraction-failed","cancelled"]);
+      if (typeof payload.provider !== "string" || !Array.isArray(payload.results) ||
+          payload.results.length !== selected.length ||
+          payload.results.some(item => !selected.some(source => source.url === item.url) ||
+            typeof item.title !== "string" || !statuses.has(item.status) ||
+            (item.source !== undefined && typeof item.source.sourceVersionId !== "string") ||
+            (item.extraction !== undefined && !Array.isArray(item.extraction.proposals)))) {
+        throw new Error("批量分析结果格式异常。");
+      }
+      if (controller.signal.aborted) return;
+      setBatchResults(payload.results);
+      setSelectedSearchIds([]);
+      await comparison.refresh();
+    } catch (error) {
+      if (!controller.signal.aborted) setBatchError(error instanceof Error ? error.message : "批量获取未完成。");
+    } finally {
+      if (!controller.signal.aborted) setBatchLoading(false);
     }
   };
 
@@ -942,6 +1073,13 @@ export default function App() {
                 requirements={requirements}
                 comparison={comparison}
                 onRestoreWorkspace={restoreWorkspaceView}
+                selectedSearchIds={selectedSearchIds}
+                batchResults={batchResults}
+                batchLoading={batchLoading}
+                batchError={batchError}
+                onToggleSearchResult={toggleSearchResult}
+                onAnalyzeSelectedSources={analyzeSelectedSources}
+                onCancelBatch={() => {activeBatch.current?.abort();setBatchLoading(false);setBatchError("已请求取消；服务端已完成保存的快照会保留。");}}
               />
             </Box>
           )}
@@ -971,6 +1109,13 @@ export default function App() {
                 requirements={requirements}
                 comparison={comparison}
                 onRestoreWorkspace={restoreWorkspaceView}
+                selectedSearchIds={selectedSearchIds}
+                batchResults={batchResults}
+                batchLoading={batchLoading}
+                batchError={batchError}
+                onToggleSearchResult={toggleSearchResult}
+                onAnalyzeSelectedSources={analyzeSelectedSources}
+                onCancelBatch={() => {activeBatch.current?.abort();setBatchLoading(false);setBatchError("已请求取消；服务端已完成保存的快照会保留。");}}
         />
       </Drawer>
 

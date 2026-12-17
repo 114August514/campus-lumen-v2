@@ -1,6 +1,6 @@
 # 0006 — Retrieve full text only for selected sources
 
-Status: accepted for the Phase 0 provider experiment; live API validation pending.
+Status: accepted for the Phase 1 selected-source acquisition slice; live API validation pending.
 
 ## Context
 
@@ -19,3 +19,18 @@ Search highlights are useful for discovery but are not sufficient for claim extr
 ## Limitations
 
 No local `EXA_API_KEY` is configured. The adapter is validated with deterministic mocks only; live crawl behavior, extraction quality, cost and availability remain unverified. The content provider returns extracted text, not original HTML or a complete archival snapshot.
+
+## Phase 1 integration
+
+- POST /api/sources/analyze-batch accepts one to five unique user-selected HTTPS
+  URLs. It retrieves them in one provider call, preserves per-URL omissions and
+  failures, persists each returned immutable SourceVersion before extraction,
+  and runs at most two model extractions concurrently.
+- A model extraction failure does not remove the saved snapshot. The source can
+  be loaded from the local source store and analyzed again later.
+- The Sources panel exposes explicit checkboxes and an explicit batch action;
+  nothing is fetched merely because search results are displayed.
+- Tests cover URL bounds, duplicate rejection, provider omissions/failures,
+  persistence, partial extraction failures and concurrency limits.
+- This remains a local-only flow. No live Exa key is configured; the provider
+  and model adapters have deterministic mock/protocol coverage only.

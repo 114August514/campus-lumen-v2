@@ -102,3 +102,22 @@ automatically resumes. 继续未完成评估 retries failed/interrupted candidat
 only if the confirmed requirements are unchanged. Completed results are reused.
 Changing conditions requires a new comparison. The browser-level abort signal
 does not establish cancellation of upstream model work or billing.
+
+## Selected-source batch acquisition (Phase 1)
+
+After an explicit public-source search, select up to five result URLs and choose
+获取全文并分析. The server calls the configured ContentProvider once for the
+selected URLs, persists each returned text as an immutable public SourceVersion,
+then runs extraction with at most two model requests concurrently. Each item
+reports its own retrieval, persistence or extraction status. If model extraction
+fails after a successful capture, the saved snapshot remains available for a
+later retry; successful sources are not discarded because another source failed.
+The comparison source list refreshes after the batch completes.
+
+Only user-selected HTTPS search results are submitted to the content provider.
+The UI explains that selected full text is sent to the configured model. Search
+highlights and provider scores remain discovery metadata, not evidence. Provider
+publication dates remain unverified. The batch endpoint is a local-development
+boundary, not an authenticated multi-user service. No Exa key is configured on
+the development machine, so live provider behavior remains unverified; tests use
+deterministic provider and model fixtures.

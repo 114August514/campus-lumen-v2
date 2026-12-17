@@ -363,3 +363,56 @@ test("information task prepares requirements and sources concurrently, restores 
   await page.getByRole("button",{name:"恢复工作区",exact:true}).click();
   await expect(page.getByText("没有已保存的工作区。")).toBeVisible();
 });
+
+test("selected search results are batch-acquired into immutable snapshots with partial model failures preserved",async({page})=>{
+  const urls=["https://env.ustc.edu.cn/research/notice","https://example.org/program"];
+  const quote="Undergraduate students may apply.";
+  const versions=urls.map((url,i)=>({versionId:(i===0?"c":"d").repeat(64),title:i===0?"USTC research notice":"Program details",url,kind:"public-discovery",acquiredAt:"2026-12-17T00:00:00Z",characters:120}));
+  await page.route("**/api/search",route=>route.fulfill({json:{
+    provider:"exa",requestId:"batch-search",searchTimeMs:45,resolvedSearchType:"neural",costUsd:.01,warnings:[],notices:[],
+    results:urls.map((url,i)=>({rank:i+1,providerResultId:"result-"+i,url,title:versions[i]!.title,publishedAt:null,author:null,providerScore:null,highlights:[quote]})),
+  }}));
+  let calls=0;
+  await page.route("**/api/sources/analyze-batch",async route=>{
+    calls++;
+    expect(route.request().postDataJSON().sources.map((s:any)=>s.url)).toEqual(urls);
+    return route.fulfill({json:{provider:"exa",requestId:"batch-content",costUsd:.02,results:[
+      {url:urls[0],title:versions[0]!.title,status:"done",source:{sourceVersionId:versions[0]!.versionId,sourceId:"source-a",title:versions[0]!.title,url:urls[0],contentCharacters:120,acquiredAt:"2026-12-17T00:00:00Z",reportedPublishedAt:null,captureMethod:"provider-extracted",stored:true},
+       extraction:{sourceVersionId:versions[0]!.versionId,textCoverage:"full",sourceCharacters:120,processedCharacters:120,proposals:[{id:"p1",subjectId:"s1",statement:"Undergraduate students may apply.",quote,evidence:[{sourceVersionId:versions[0]!.versionId,start:0,end:quote.length,quote}],categoryHint:"eligibility",temporalHint:null,grounding:"quote-attached"}]}},
+      {url:urls[1],title:versions[1]!.title,status:"extraction-failed",source:{sourceVersionId:versions[1]!.versionId,sourceId:"source-b",title:versions[1]!.title,url:urls[1],contentCharacters:80,acquiredAt:"2026-12-17T00:00:00Z",reportedPublishedAt:null,captureMethod:"provider-extracted",stored:true}},
+    ]}});
+  });
+  await page.route("**/api/sources/local/" + versions[1]!.versionId,route=>route.fulfill({json:{versionId:versions[1]!.versionId,content:"Stored source text for retry."}}));
+  await page.route("**/api/sources/local/" + versions[1]!.versionId + "/analyze",route=>route.fulfill({json:{
+    source:{sourceVersionId:versions[1]!.versionId,sourceId:"source-b",title:versions[1]!.title,url:urls[1],contentCharacters:80,acquiredAt:"2026-12-17T00:00:00Z",reportedPublishedAt:null,captureMethod:"provider-extracted",stored:false},
+    extraction:{sourceVersionId:versions[1]!.versionId,textCoverage:"full",sourceCharacters:80,processedCharacters:80,proposals:[]},
+  }}));
+  await page.route("**/api/comparison/sources",route=>route.fulfill({json:{sources:versions.map(v=>({versionId:v.versionId,title:v.title,url:v.url,acquiredAt:v.acquiredAt}))}}));
+  await page.goto("/");
+  await page.getByPlaceholder(/例如：我想找/).fill("本科生科研项目");
+  await page.getByRole("button",{name:"搜索公开来源"}).click();
+  const panel=page.locator(".source-panel");
+  await expect(panel.locator(".search-result-card")).toHaveCount(2);
+  await expect(page.getByRole("button",{name:/获取全文并分析/})).toBeDisabled();
+  const checks=panel.getByRole("checkbox",{name:"加入全文获取"});
+  await checks.nth(0).check();
+  await checks.nth(1).check();
+  await expect(page.getByRole("button",{name:"获取全文并分析（2/5）"})).toBeEnabled();
+  await page.getByRole("button",{name:"获取全文并分析（2/5）"}).click();
+  await expect(page.getByText("已获取全文并完成提取")).toBeVisible();
+  await expect(page.getByText("快照已保存 · 模型提取失败")).toBeVisible();
+  await page.screenshot({path:"data/captures/ui-screenshots/batch-acquisition.png"});
+  await expect(panel.getByText("Undergraduate students may apply.",{exact:true}).last()).toBeVisible();
+  expect(calls).toBe(1);
+  await panel.getByRole("button",{name:"使用已保存快照重试提取"}).click();
+  const retryDialog=page.getByRole("dialog");
+  await retryDialog.getByText("查看保存的原文快照").click();
+  await expect(retryDialog.getByText("Stored source text for retry.")).toBeVisible();
+  await retryDialog.getByRole("button",{name:"开始分析"}).click();
+  await expect(retryDialog.getByText("候选事实（0）")).toBeVisible();
+  await retryDialog.getByRole("button",{name:"关闭"}).click();
+  await page.getByRole("button",{name:"查看已保存候选并比较"}).click();
+  await panel.getByRole("tab",{name:"比较"}).click();
+  await expect(panel.getByText("USTC research notice")).toBeVisible();
+  await expect(panel.getByText("Program details")).toBeVisible();
+});

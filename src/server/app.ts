@@ -7,6 +7,7 @@ import type { IntentProposal as IntentProposalValue } from "../requirements";
 import { verifiesCapture } from "../acquisition";
 import { SearchRequestSchema, type SearchProvider } from "../search/types";
 import type { ContentProvider } from "../search/content-types";
+import { analyzeSelectedSources, SourceAnalysisBatchRequestSchema } from "./source-analysis-batch";
 import type { FileSourceStore, SourceStore } from "./source-store";
 import {
   analyzeSelectedSource,
@@ -147,6 +148,23 @@ export function createApp(dependencies: AppDependencies = {}) {
       const result = await analyzeStoredCapture(capture, dependencies.sourceAnalyzer, context.req.raw.signal);
       return context.json(result);
     } catch { return context.json({ error: "Local source analysis failed; snapshot retained" }, 502); }
+  });
+
+  app.post("/api/sources/analyze-batch", async context => {
+    const body: unknown = await context.req.json().catch(() => null);
+    const parsed = SourceAnalysisBatchRequestSchema.safeParse(body);
+    if (!parsed.success) return context.json({error:"Invalid batch source analysis request"},400);
+    if (!dependencies.contentProvider || !dependencies.sourceStore || !dependencies.sourceAnalyzer)
+      return context.json({error:"Source content provider, snapshot store and model must be configured"},503);
+    try {
+      const result = await analyzeSelectedSources({
+        request:parsed.data,contentProvider:dependencies.contentProvider,sourceStore:dependencies.sourceStore,
+        sourceAnalyzer:dependencies.sourceAnalyzer,signal:context.req.raw.signal,
+      });
+      return context.json(result);
+    } catch {
+      return context.json({error:"Batch source analysis failed"},502);
+    }
   });
 
   app.post("/api/sources/analyze", async (context) => {
