@@ -1,8 +1,24 @@
 import { Hono } from "hono";
+import { verifiesCapture } from "../acquisition";
 import { SearchRequestSchema, type SearchProvider } from "../search/types";
+import type { ContentProvider } from "../search/content-types";
+import type { FileSourceStore, SourceStore } from "./source-store";
+import {
+  analyzeSelectedSource,
+  analyzeStoredCapture,
+  SourceAnalyzeRequestSchema,
+  SourceClaimExtractionError,
+  SourceSnapshotPersistenceError,
+  SourceTextUnavailableError,
+  type SourceAnalyzer,
+} from "./source-analysis";
 
 export type AppDependencies = {
   searchProvider?: SearchProvider;
+  contentProvider?: ContentProvider;
+  sourceStore?: SourceStore;
+  localSources?: Pick<FileSourceStore, "list" | "get">;
+  sourceAnalyzer?: SourceAnalyzer;
 };
 
 export function createApp(dependencies: AppDependencies = {}) {
@@ -11,6 +27,9 @@ export function createApp(dependencies: AppDependencies = {}) {
   app.get("/api/health", (context) => context.json({
     status: "ok" as const,
     searchProvider: dependencies.searchProvider?.name ?? null,
+    contentProvider: dependencies.contentProvider?.name ?? null,
+    modelConfigured: Boolean(dependencies.sourceAnalyzer),
+    sourceStoreConfigured: Boolean(dependencies.sourceStore),
   }));
 
   app.post("/api/search", async (context) => {
@@ -44,8 +63,95 @@ export function createApp(dependencies: AppDependencies = {}) {
       });
       return context.json(result);
     } catch {
-      // Do not leak provider URLs, credentials, request headers or upstream error bodies.
       return context.json({ error: "Search provider request failed" }, 502);
+    }
+  });
+
+  // Local snapshots are an operator-selected public corpus, never live discovery.
+  app.get("/api/sources/local", async (context) => {
+    try {
+      const captures = await dependencies.localSources?.list() ?? [];
+      return context.json({ sources: captures.filter(verifiesCapture).map(c => ({
+        versionId: c.version.id, title: c.source.title, url: c.source.url,
+        kind: c.source.kind, acquiredAt: c.version.acquiredAt,
+        characters: c.version.content.length,
+      })) });
+    } catch { return context.json({ error: "Local sources could not be read" }, 500); }
+  });
+
+  app.get("/api/sources/local/:id", async (context) => {
+    const id = context.req.param("id");
+    if (!/^[a-f0-9]{64}$/u.test(id)) return context.json({ error: "Invalid source version id" }, 400);
+    try {
+      const capture = await dependencies.localSources?.get(id);
+      if (!capture || !verifiesCapture(capture) || capture.version.id !== id)
+        return context.json({ error: "Source not found" }, 404);
+      return context.json({ versionId: id, content: capture.version.content });
+    } catch { return context.json({ error: "Local source could not be read" }, 500); }
+  });
+
+  app.post("/api/sources/local/:id/analyze", async (context) => {
+    const id = context.req.param("id");
+    if (!/^[a-f0-9]{64}$/u.test(id)) return context.json({ error: "Invalid source version id" }, 400);
+    if (!dependencies.localSources || !dependencies.sourceAnalyzer)
+      return context.json({ error: "Local sources or model not configured" }, 503);
+    try {
+      const capture = await dependencies.localSources.get(id);
+      if (!capture || capture.version.id !== id) return context.json({ error: "Source not found" }, 404);
+      const result = await analyzeStoredCapture(capture, dependencies.sourceAnalyzer, context.req.raw.signal);
+      return context.json(result);
+    } catch { return context.json({ error: "Local source analysis failed; snapshot retained" }, 502); }
+  });
+
+  app.post("/api/sources/analyze", async (context) => {
+    let body: unknown;
+    try {
+      body = await context.req.json();
+    } catch {
+      return context.json({ error: "Invalid JSON request body" }, 400);
+    }
+
+    const parsed = SourceAnalyzeRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return context.json({
+        error: "Invalid source analysis request",
+        issues: parsed.error.issues.map(issue => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      }, 400);
+    }
+
+    if (!dependencies.contentProvider) {
+      return context.json({ error: "Source content provider is not configured" }, 503);
+    }
+    if (!dependencies.sourceStore) {
+      return context.json({ error: "Source snapshot store is not configured" }, 503);
+    }
+    if (!dependencies.sourceAnalyzer) {
+      return context.json({ error: "Model provider is not configured" }, 503);
+    }
+
+    try {
+      const result = await analyzeSelectedSource({
+        request: parsed.data,
+        contentProvider: dependencies.contentProvider,
+        sourceStore: dependencies.sourceStore,
+        sourceAnalyzer: dependencies.sourceAnalyzer,
+        signal: context.req.raw.signal,
+      });
+      return context.json(result);
+    } catch (error) {
+      if (error instanceof SourceTextUnavailableError) {
+        return context.json({ error: "Selected source text is unavailable" }, 422);
+      }
+      if (error instanceof SourceSnapshotPersistenceError) {
+        return context.json({ error: "Source snapshot could not be stored" }, 500);
+      }
+      if (error instanceof SourceClaimExtractionError) {
+        return context.json({ error: "Source snapshot was stored, but model extraction failed" }, 502);
+      }
+      return context.json({ error: "Source analysis failed" }, 502);
     }
   });
 

@@ -27,7 +27,7 @@ describe("Hono API boundary", () => {
     const app = createApp();
     const result = await app.request("/api/health");
     expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({ status: "ok", searchProvider: null });
+    expect(await result.json()).toEqual({ status: "ok", searchProvider: null, contentProvider: null, modelConfigured: false, sourceStoreConfigured: false });
   });
 
   test("rejects malformed JSON and invalid search requests", async () => {

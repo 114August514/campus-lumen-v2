@@ -33,3 +33,16 @@ The local API binds to 127.0.0.1:3001 and the Vite dev server proxies /api. The 
 - [Search provider evaluation](docs/experiments/search-provider.md)
 
 Work and acceptance are tracked in GitHub Issues and PRs. Apache-2.0. The original campus-lumen repository remains independent.
+
+## Analyze existing public snapshots without a search key
+
+Run `bun run pilot:public` to capture the operator-selected public catalog.
+Set `CAMPUS_LUMEN_PUBLIC_SNAPSHOTS` to its printed directory in the local environment.
+Start the API and frontend as above; in the Sources tab click 浏览本地公开资料.
+The saved text can be inspected without any model or search key. Configure an
+authorized model endpoint to extract candidate statements from a selected snapshot.
+The UI displays the exact quote offsets and version ID, not verified semantic facts.
+No automatic eligibility decision is made. Model failures leave snapshots intact.
+
+The local API is not a multi-user deployment. Only configure a directory of
+trusted public captures; do not point it at private or login-state documents.

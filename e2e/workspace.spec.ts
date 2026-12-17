@@ -124,3 +124,53 @@ test("live local API exposes missing provider configuration instead of fabricate
   await expect(page.getByText(/搜索服务尚未配置/).first()).toBeVisible();
   await expect(page.locator(".search-result-card")).toHaveCount(0);
 });
+
+test("local public snapshot can be inspected and analyzed without a search provider", async ({ page }) => {
+  const versionId = "a".repeat(64);
+  const url = "https://example.org/public";
+  const quote = "Undergraduates may apply.";
+  await page.route("**/api/sources/local", route => route.fulfill({ json: { sources: [{
+    versionId, title: "Public snapshot fixture", url, kind: "research", acquiredAt: "2026-12-17T00:00:00Z", characters: quote.length,
+  }] } }));
+  await page.route("**/api/sources/local/" + versionId, route => route.fulfill({ json: { versionId, content: quote } }));
+  await page.route("**/api/sources/local/" + versionId + "/analyze", route => route.fulfill({ json: {
+    source: { sourceVersionId: versionId, sourceId: "fixture", title: "Public snapshot fixture", url, contentCharacters: quote.length, acquiredAt: "2026-12-17T00:00:00Z", reportedPublishedAt: null, captureMethod: "direct-http", stored: false },
+    extraction: { sourceVersionId: versionId, textCoverage: "full", sourceCharacters: quote.length, processedCharacters: quote.length,
+      proposals: [{ id: "proposal-1", subjectId: "fixture", statement: "Undergraduates may apply.", quote, categoryHint: "eligibility", temporalHint: null, grounding: "quote-attached", evidence: [{ sourceVersionId: versionId, start: 0, end: quote.length, quote }] }],
+    },
+  } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "浏览本地公开资料" }).click();
+  await page.getByRole("button", { name: "分析此资料" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("查看保存的原文快照").click();
+  await expect(dialog.getByText(quote, { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "开始分析" }).click();
+  await expect(dialog.getByText("候选事实（1）")).toBeVisible();
+  await expect(dialog.getByText(/模型解释仍待核验/)).toBeVisible();
+  await expect(dialog.getByText(/快照原文位置/)).toBeVisible();
+});
+
+test("local snapshot model failure can be retried and does not invent facts", async ({ page }) => {
+  const versionId = "b".repeat(64);
+  await page.route("**/api/sources/local", route => route.fulfill({ json: { sources: [{
+    versionId, title: "Failure fixture", url: "https://example.org/public", kind: "research", acquiredAt: "2026-12-17T00:00:00Z", characters: 30,
+  }] } }));
+  await page.route("**/api/sources/local/" + versionId, route => route.fulfill({ json: { content: "Original snapshot" } }));
+  await page.route("**/api/sources/local/" + versionId + "/analyze", route => route.fulfill({ status: 502, json: { error: "failed" } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "浏览本地公开资料" }).click();
+  await page.getByRole("button", { name: "分析此资料" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "开始分析" }).click();
+  await expect(dialog.getByText(/分析未完成，可以重试/)).toBeVisible();
+  await expect(dialog.getByText(/候选事实（/)).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "开始分析" })).toBeEnabled();
+});
+
+test("source context remains reachable at intermediate widths", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "切换信息源面板" }).click();
+  await expect(page.getByRole("button", { name: "浏览本地公开资料" })).toBeVisible();
+});

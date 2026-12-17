@@ -646,7 +646,7 @@ button, input, textarea {
   margin-top: auto;
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1199.95px) {
   .workspace-content {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -93,7 +93,7 @@ export async function extractClaimProposals(input: {
     output: Output.json(),
     maxRetries: 0,
     maxOutputTokens: 2048,
-    abortSignal: input.signal ?? AbortSignal.timeout(30_000),
+    abortSignal: AbortSignal.any([AbortSignal.timeout(30_000), ...(input.signal ? [input.signal] : [])]),
     system: [
       "Extract up to 10 atomic facts from one supplied source. Use only the source text.",
       "Return only a JSON object with a single key named claims, whose value is an array.",

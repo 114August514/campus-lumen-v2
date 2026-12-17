@@ -46,6 +46,7 @@ import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import SourceOutlined from "@mui/icons-material/SourceOutlined";
 import TuneRounded from "@mui/icons-material/TuneRounded";
 import WorkspacesOutlined from "@mui/icons-material/WorkspacesOutlined";
+import { LocalSources, SourceAnalysisDialog, type SelectedSource } from "./SourceAnalysis";
 import type { SearchProviderResponse, SearchProviderResult } from "./search/types";
 
 type ContextTab = "sources" | "requirements" | "artifacts";
@@ -235,6 +236,7 @@ function safeWebUrl(value: string): string | null {
 
 function SourcePanel({
   onConnect,
+  onSelect,
   tab,
   onTabChange,
   searchState,
@@ -243,6 +245,7 @@ function SourcePanel({
   searchMeta,
 }: {
   onConnect: (title: string) => void;
+  onSelect: (source: SelectedSource) => void;
   tab: ContextTab;
   onTabChange: (value: ContextTab) => void;
   searchState: SearchState;
@@ -345,6 +348,7 @@ function SourcePanel({
                         <Typography className="search-result-snippet">该结果没有返回摘要。</Typography>
                       )}
                       <Typography className="search-result-footnote">搜索摘要 · 尚未获取并核验原文</Typography>
+                      {href?.startsWith("https://") && <Button size="small" onClick={() => onSelect({ kind: "search", source: result })}>分析此资料</Button>}
                     </Paper>
                   );
                 })}
@@ -386,6 +390,7 @@ function SourcePanel({
           >
             连接信息源
           </Button>
+          <LocalSources onSelect={onSelect} />
           <Box className="prototype-note">
             <Typography className="prototype-note-title">来源与证据</Typography>
             <Typography className="prototype-note-text">
@@ -484,7 +489,7 @@ function SourcePanel({
 }
 export default function App() {
   const muiTheme = useTheme();
-  const isMobile = useMediaQuery(muiTheme.breakpoints.down("md"));
+  const isMobile = useMediaQuery(muiTheme.breakpoints.down("lg"));
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [mobileSourcesOpen, setMobileSourcesOpen] = useState(false);
   const [sourcesVisible, setSourcesVisible] = useState(true);
@@ -497,6 +502,7 @@ export default function App() {
   const [composer, setComposer] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [sourceDialog, setSourceDialog] = useState("");
+  const [selectedSource, setSelectedSource] = useState<SelectedSource | null>(null);
   const [toastOpen, setToastOpen] = useState(false);
   const composerRef = useRef<HTMLInputElement | null>(null);
 
@@ -515,6 +521,7 @@ export default function App() {
   };
 
   const newConversation = () => {
+    setSelectedSource(null);
     setMessages([]);
     setComposer("");
     setActiveNav("workspace");
@@ -865,6 +872,7 @@ export default function App() {
             <Box component="aside" className="right-column">
               <SourcePanel
                 onConnect={setSourceDialog}
+                onSelect={setSelectedSource}
                 tab={contextTab}
                 onTabChange={setContextTab}
                 searchState={searchState}
@@ -890,6 +898,7 @@ export default function App() {
         </Stack>
         <SourcePanel
           onConnect={(title) => { setMobileSourcesOpen(false); setSourceDialog(title); }}
+          onSelect={(source) => { setMobileSourcesOpen(false); setSelectedSource(source); }}
           tab={contextTab}
           onTabChange={setContextTab}
           searchState={searchState}
@@ -899,6 +908,7 @@ export default function App() {
         />
       </Drawer>
 
+      <SourceAnalysisDialog selected={selectedSource} onClose={() => setSelectedSource(null)} />
       <Dialog open={Boolean(sourceDialog)} onClose={() => setSourceDialog("")} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           {sourceDialog}
