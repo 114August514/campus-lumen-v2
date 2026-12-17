@@ -11,11 +11,45 @@ export interface Capture {
   source: PublicSource;
   version: SourceVersion;
   contentHash: string;
+  captureMethod?: "direct-http" | "provider-extracted";
 }
 export type FetchPage = (url: string, init: RequestInit) => Promise<Response>;
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const MAX_BYTES = 2 * 1024 * 1024;
 const clean = (s: string) => s.replace(/\s+/gu, " ").trim();
+
+/** Build a deterministic public SourceVersion from provider-extracted text.
+ * The text is the provider's normalized extraction, not raw HTML or an immutable archive.
+ * Provider-reported publication dates should remain separate until independently verified.
+ */
+export function createSourceVersionFromText(
+  source: PublicSource,
+  rawContent: string,
+  options: {
+    acquiredAt?: string;
+    publishedAt?: string | null;
+    captureMethod?: "direct-http" | "provider-extracted";
+  } = {},
+): Capture {
+  const url = new URL(source.url);
+  if (url.protocol !== "https:" || url.username || url.password || url.port)
+    throw new Error("Source URL must be public HTTPS");
+  url.hash = "";
+  const origin = url.href;
+  const content = rawContent.replace(/\r\n?/gu, "\n").trim();
+  if (!content) throw new Error("Source text is empty");
+  const contentHash = digest(content);
+  const sourceId = digest(origin);
+  const version = SourceVersion.parse({
+    id: digest(sourceId + ":" + contentHash), sourceId, scope: { kind: "public" },
+    origin, acquiredAt: options.acquiredAt ?? new Date().toISOString(),
+    publishedAt: options.publishedAt ?? null, content,
+  });
+  return {
+    source: { ...source, url: origin }, version, contentHash,
+    captureMethod: options.captureMethod ?? "provider-extracted",
+  };
+}
 
 /** Normalized text is the evidence coordinate space; not raw HTML offsets. */
 export function extractText(html: string): string {
@@ -83,13 +117,7 @@ export async function capturePublicSource(
   const content = contentType.toLowerCase().startsWith("text/html")
     ? extractText(raw) : raw.split(/\r?\n/u).map(clean).filter(Boolean).join("\n");
   if (content.length < 80) throw new Error("Insufficient extractable text; may require a browser");
-  const contentHash = digest(content);
-  const sourceId = digest(url.href);
-  const version = SourceVersion.parse({
-    id: digest(sourceId + ":" + contentHash), sourceId, scope: { kind: "public" },
-    origin: url.href, acquiredAt: new Date().toISOString(), publishedAt: null, content,
-  });
-  return { source, version, contentHash };
+  return createSourceVersionFromText(source, content, { captureMethod: "direct-http" });
 }
 
 /** Content integrity check for a locally captured replay record.

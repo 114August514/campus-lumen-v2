@@ -20,9 +20,9 @@ bun run build
 bun run test:e2e
 ```
 
-The local API binds to 127.0.0.1:3001 and the Vite dev server proxies /api. The workspace has an explicit **搜索公开来源** action that calls /api/search. Without a provider key, /api/health reports searchProvider: null and /api/search returns 503 rather than fake results. Returned highlights are discovery snippets, not verified evidence.
+Optional live search/content experiments: configure `EXA_API_KEY` in your untracked `.env`, then run `bun run experiment:exa-search` or `bun run experiment:exa-content`.
 
-Optional live search experiment: configure `EXA_API_KEY` in your untracked `.env`, then run `bun run experiment:exa-search`.
+The local API binds to 127.0.0.1:3001 and the Vite dev server proxies /api. The workspace has an explicit **搜索公开来源** action that calls /api/search. Without a provider key, /api/health reports `searchProvider: null` and /api/search returns 503 rather than fake results. Returned highlights are discovery snippets, not verified evidence.
 
 ## Project references
 

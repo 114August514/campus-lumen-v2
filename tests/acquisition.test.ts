@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { capturePublicSource, extractText, findEvidence, verifiesCapture } from "../src/acquisition";
+import { capturePublicSource, createSourceVersionFromText, extractText, findEvidence, verifiesCapture } from "../src/acquisition";
 import { verifiesEvidence } from "../src/domain";
 
 const source = { title: "fixture", kind: "competition", url: "https://example.org/fixture" };
@@ -47,4 +47,18 @@ describe("public source pilot", () => {
     const large = new Response("a".repeat(2 * 1024 * 1024 + 1), { headers: { "content-type": "text/plain" } });
     await expect(capturePublicSource(source, allow, async () => large)).rejects.toThrow("too large");
   });
+});
+
+test("provider-extracted text becomes a deterministic, versioned public source", () => {
+  const source = { title: "Selected notice", kind: "research", url: "https://example.org/notice#section" };
+  const content = "Official notice\r\nEligibility details and application instructions.";
+  const a = createSourceVersionFromText(source, content, { acquiredAt: "2026-12-17T00:00:00Z" });
+  const b = createSourceVersionFromText(source, content, { acquiredAt: "2026-12-18T00:00:00Z" });
+  const changed = createSourceVersionFromText(source, content + " Updated.");
+  expect(a.source.url).toBe("https://example.org/notice");
+  expect(a.version.id).toBe(b.version.id);
+  expect(a.contentHash).toBe(b.contentHash);
+  expect(a.version.id).not.toBe(changed.version.id);
+  expect(a.version.scope).toEqual({ kind: "public" });
+  expect(a.version.publishedAt).toBeNull();
 });

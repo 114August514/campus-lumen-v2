@@ -53,3 +53,16 @@ Run identical frozen queries across providers and domains. Record Recall@k, prim
 ## Privacy boundary
 
 Send only the minimum non-sensitive query needed for public-web discovery. Do not send names, email addresses, account identifiers, private source text or login-state content to a search API. User constraints that are sensitive should be applied locally after retrieval where possible. Provider API keys remain server-side. The adapter does not send Exa user identifiers or store user queries.
+
+
+## Selected-source content retrieval
+
+`src/search/exa-content-provider.ts` uses the official Exa Contents API through `exa-js`. It retrieves text only for explicitly selected HTTPS URLs (maximum five), with a bounded character budget and timeout. It uses `livecrawl: "preferred"` and preserves provider-reported metadata, cost, missing URLs and character counts.
+
+Run the optional live probe after configuring `EXA_API_KEY`:
+
+```sh
+bun run experiment:exa-content
+```
+
+The provider-extracted text is not raw HTML, an immutable source archive, or verified Evidence. `createSourceVersionFromText` creates a deterministic SourceVersion and records `captureMethod: provider-extracted`; direct HTTP pilot captures are labeled separately. The next integration step is to run the existing model claim-proposal extractor against that snapshot and attach only exact quote spans. No API key is currently configured, so this adapter has only mock-based validation.
