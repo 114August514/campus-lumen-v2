@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Avatar,
@@ -46,11 +46,12 @@ import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import SourceOutlined from "@mui/icons-material/SourceOutlined";
 import TuneRounded from "@mui/icons-material/TuneRounded";
 import WorkspacesOutlined from "@mui/icons-material/WorkspacesOutlined";
+import { ComparisonPanel, ComparisonDialog, useComparison, type ComparisonWorkspace } from "./ComparisonWorkspace";
 import { RequirementPanel, useRequirementWorkspace, type RequirementWorkspace } from "./RequirementWorkspace";
 import { LocalSources, SourceAnalysisDialog, type SelectedSource } from "./SourceAnalysis";
 import type { SearchProviderResponse, SearchProviderResult } from "./search/types";
 
-type ContextTab = "sources" | "requirements" | "artifacts";
+type ContextTab = "sources" | "requirements" | "comparison" | "artifacts";
 type SearchState = "idle" | "loading" | "success" | "error";
 type SearchMeta = Pick<SearchProviderResponse, "provider" | "searchTimeMs" | "warnings" | "notices">;
 
@@ -246,6 +247,7 @@ function SourcePanel({
   searchError,
   searchMeta,
   requirements,
+  comparison,
 }: {
   onConnect: (title: string) => void;
   onSelect: (source: SelectedSource) => void;
@@ -256,6 +258,7 @@ function SourcePanel({
   searchError: string;
   searchMeta: SearchMeta | null;
   requirements: RequirementWorkspace;
+  comparison: ComparisonWorkspace;
 }) {
   return (
     <Box className="source-panel">
@@ -280,6 +283,7 @@ function SourcePanel({
       >
         <Tab label="来源" value="sources" />
         <Tab label="需求" value="requirements" />
+        <Tab label="比较" value="comparison" />
         <Tab label="产物" value="artifacts" />
       </Tabs>
 
@@ -404,7 +408,11 @@ function SourcePanel({
         </Box>
       )}
 
-      {tab === "requirements" && <RequirementPanel workspace={requirements} />}
+      {tab === "requirements" && <>
+        <RequirementPanel workspace={requirements} />
+        <Button fullWidth variant="outlined" onClick={() => onTabChange("comparison")}>进入候选比较</Button>
+      </>}
+      {tab === "comparison" && <ComparisonPanel workspace={comparison} requirements={requirements.confirmed} />}
 
       {tab === "artifacts" && (
         <Box>
@@ -475,6 +483,8 @@ export default function App() {
   const [activeNav, setActiveNav] = useState("workspace");
   const [composer, setComposer] = useState("");
   const requirements = useRequirementWorkspace();
+  const comparison = useComparison();
+  useEffect(() => { if (comparison.open) setMobileSourcesOpen(false); }, [comparison.open]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [sourceDialog, setSourceDialog] = useState("");
   const [selectedSource, setSelectedSource] = useState<SelectedSource | null>(null);
@@ -497,6 +507,7 @@ export default function App() {
 
   const newConversation = () => {
     requirements.reset();
+    comparison.reset();
     setSelectedSource(null);
     setMessages([]);
     setComposer("");
@@ -865,6 +876,7 @@ export default function App() {
                 searchError={searchError}
                 searchMeta={searchMeta}
                 requirements={requirements}
+                comparison={comparison}
               />
             </Box>
           )}
@@ -892,9 +904,11 @@ export default function App() {
           searchError={searchError}
           searchMeta={searchMeta}
                 requirements={requirements}
+                comparison={comparison}
         />
       </Drawer>
 
+      <ComparisonDialog workspace={comparison} requirements={requirements.confirmed} />
       <SourceAnalysisDialog selected={selectedSource} onClose={() => setSelectedSource(null)} />
       <Dialog open={Boolean(sourceDialog)} onClose={() => setSourceDialog("")} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>

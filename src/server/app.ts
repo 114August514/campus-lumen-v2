@@ -1,4 +1,7 @@
 import { Hono } from "hono";
+import { ComparisonRequest } from "../comparison";
+import { candidateSource, compareSnapshot } from "./comparison";
+import type { CandidateAnalyzer } from "../ai/comparison";
 import { IntentRequest, IntentProposal } from "../requirements";
 import type { IntentProposal as IntentProposalValue } from "../requirements";
 import { verifiesCapture } from "../acquisition";
@@ -19,6 +22,8 @@ export type AppDependencies = {
   searchProvider?: SearchProvider;
   contentProvider?: ContentProvider;
   sourceStore?: SourceStore;
+  comparisonSources?: Pick<FileSourceStore, "list" | "get">;
+  candidateAnalyzer?: CandidateAnalyzer;
   localSources?: Pick<FileSourceStore, "list" | "get">;
   sourceAnalyzer?: SourceAnalyzer;
   intentAnalyzer?: (text: string, signal?: AbortSignal) => Promise<IntentProposalValue>;
@@ -34,6 +39,30 @@ export function createApp(dependencies: AppDependencies = {}) {
     modelConfigured: Boolean(dependencies.sourceAnalyzer),
     sourceStoreConfigured: Boolean(dependencies.sourceStore),
   }));
+
+  app.get("/api/comparison/sources", async context => {
+    try {
+      const captures = [
+        ...(await dependencies.localSources?.list() ?? []),
+        ...(await dependencies.comparisonSources?.list() ?? []),
+      ];
+      const sources = [...new Map(captures.filter(verifiesCapture).map(c => [c.version.id, candidateSource(c)])).values()];
+      return context.json({ sources });
+    } catch { return context.json({ error: "Comparison sources unavailable" }, 500); }
+  });
+
+  app.post("/api/comparison/assess", async context => {
+    const parsed = ComparisonRequest.safeParse(await context.req.json().catch(() => null));
+    if (!parsed.success) return context.json({ error: "Invalid comparison request" }, 400);
+    if (!dependencies.candidateAnalyzer) return context.json({ error: "Model provider is not configured" }, 503);
+    try {
+      const capture = await dependencies.localSources?.get(parsed.data.versionId) ??
+        await dependencies.comparisonSources?.get(parsed.data.versionId);
+      if (!capture || !verifiesCapture(capture) || capture.version.id !== parsed.data.versionId)
+        return context.json({ error: "Public source snapshot not found" }, 404);
+      return context.json(await compareSnapshot(capture, parsed.data, dependencies.candidateAnalyzer, context.req.raw.signal));
+    } catch { return context.json({ error: "Candidate assessment failed" }, 502); }
+  });
 
   app.post("/api/requirements/propose", async context => {
     const body: unknown = await context.req.json().catch(() => null);

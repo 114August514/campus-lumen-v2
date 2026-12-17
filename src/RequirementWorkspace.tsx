@@ -123,6 +123,6 @@ export function RequirementPanel({ workspace: w }: { workspace: RequirementWorks
       <Button size="small" disabled={!w.manual.trim()} onClick={() => w.addManual("soft")}>添加偏好</Button>
       <Button size="small" disabled={!w.manual.trim()} onClick={() => w.addManual("unresolved")}>添加未知</Button>
     </Stack>
-    <Typography variant="caption" color="text.secondary">仅保存在当前对话内存中；尚未接入匹配和持久化。</Typography>
+    <Typography variant="caption" color="text.secondary">仅保存在当前对话内存中；已确认条件可用于候选比较。</Typography>
   </Stack>;
 }

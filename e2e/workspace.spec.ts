@@ -274,3 +274,42 @@ test("long requirement results do not stretch the desktop workspace", async ({ p
   await panel.getByRole("textbox", {name: question}).fill("每周十小时");
   await expect(panel.getByRole("textbox", {name: question})).toHaveValue("每周十小时");
 });
+
+test("candidate comparison preserves failed candidates, evidence, and stale requirements; exports a partial artifact", async ({page}) => {
+  const sources = [{versionId:"a".repeat(64),title:"科研资料 A",url:"https://example.org/a",acquiredAt:"2026-12-17T00:00:00Z"},{versionId:"b".repeat(64),title:"科研资料 B",url:"https://example.org/b",acquiredAt:"2026-12-17T00:00:00Z"}];
+  await page.route("**/api/comparison/sources",r=>r.fulfill({json:{sources}}));
+  await page.route("**/api/comparison/assess",async r=>{
+    const body=r.request().postDataJSON();
+    if(body.versionId===sources[1]!.versionId) return r.fulfill({status:502,json:{error:"failed"}});
+    return r.fulfill({json:{source:sources[0],textCoverage:"full",assessments:body.requirements.map((requirement:any)=>({
+      requirement,status:"met",reason:"资料明确允许",evidence:[{sourceVersionId:sources[0]!.versionId,start:0,end:25,quote:"Undergraduates may apply."}]
+    }))}});
+  });
+  await page.goto("/");
+  const panel=page.locator(".source-panel");
+  await panel.getByRole("tab",{name:"需求"}).click();
+  await panel.getByRole("textbox",{name:"手动添加条件"}).fill("本科生可以申请");
+  await panel.getByRole("button",{name:"添加硬性条件"}).click();
+  await panel.getByRole("button",{name:"进入候选比较"}).click();
+  await panel.getByRole("button",{name:"加载候选资料"}).click();
+  await panel.getByRole("checkbox",{name:/科研资料 A/}).check();
+  await panel.getByRole("checkbox",{name:/科研资料 B/}).check();
+  await panel.getByRole("button",{name:"开始候选比较"}).click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog.getByText("可能符合")).toBeVisible();
+  await expect(dialog.getByText("Undergraduates may apply.")).toBeVisible();
+  await expect(dialog.getByText("评估失败 · 可重试")).toBeVisible();
+  const download=page.waitForEvent("download");
+  await dialog.getByRole("button",{name:"导出对比 JSON"}).click();
+  expect((await download).suggestedFilename()).toBe("campus-lumen-comparison.json");
+  await dialog.getByRole("button",{name:"关闭",exact:true}).click();
+  await panel.getByRole("tab",{name:"需求"}).click();
+  await panel.getByRole("button",{name:"移除 本科生可以申请"}).click();
+  await panel.getByRole("tab",{name:"比较"}).click();
+  await panel.getByRole("button",{name:"查看最近比较"}).click();
+  await expect(dialog.getByText(/条件已变化/)).toBeVisible();
+  await dialog.getByRole("button",{name:"关闭",exact:true}).click();
+  await page.getByRole("button",{name:"新建对话"}).click();
+  await panel.getByRole("tab",{name:"比较"}).click();
+  await expect(panel.getByRole("button",{name:"查看最近比较"})).toHaveCount(0);
+});

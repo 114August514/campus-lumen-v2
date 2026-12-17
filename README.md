@@ -53,9 +53,30 @@ The requirement tab accepts a goal description, optionally sends it to the confi
 model for unconfirmed suggestions and clarification questions, and allows manual
 conditions without a model. User confirmation is required before a suggestion becomes
 a hard condition or soft preference. This state is currently in memory; it does not
-yet drive candidate assessment or survive a reload.
+survive a reload. Confirmed requirements can now drive candidate comparison.
 
 The search and content adapters both accept optional `EXA_BASE_URL` for a trusted
 Exa-compatible endpoint; it must implement both search and contents. Model endpoints
 use the existing OpenAI-compatible `CAMPUS_LUMEN_LLM_BASE_URL` configuration, including
 compatible AI gateways. Configure only authorized endpoints in the server environment.
+
+## Candidate comparison (Phase 1)
+
+In the Requirements tab, explicitly confirm or manually add conditions, then open
+Comparison and load the public snapshots. Select up to four stored source versions
+and start comparison. The optional operator public-snapshot directory and selected
+public-source store are both available; this is not a new live search.
+
+The current slice evaluates a source document directly against confirmed requirements
+through the existing AI SDK. Each non-unknown match proposal must include exact
+quotes in the evaluated text window. It does not promote match proposals into
+verified Claims, infer missing user constraints, or automatically exclude candidates.
+One source document is currently treated as one candidate; multi-source opportunity
+resolution is not implemented. The UI keeps failures visible, streams completed
+candidate results into the comparison table (at most two concurrent requests),
+and can export the results and evaluated requirements as JSON. Cancellation aborts
+the browser request; upstream cancellation and cost recovery are not guaranteed.
+The export is a local file, not a persisted or resumable in-app artifact.
+
+Comparison is local-development only. Configure an authorized model endpoint
+before invoking it. No search API key is needed for existing public snapshots.
